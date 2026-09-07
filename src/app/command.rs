@@ -9,6 +9,7 @@ is returned as an [AppAction].
 use std::fmt::Display;
 use std::path::Path;
 
+use ansi_to_tui::IntoText;
 use anyhow::Result;
 use ratatui::crossterm::clipboard::CopyToClipboard;
 use ratatui::crossterm::execute;
@@ -53,7 +54,6 @@ use crate::ui::dialog::RebasePopup;
 use crate::ui::dialog::RebaseSources;
 use crate::ui::dialog::describe_action;
 use crate::ui::dialog::new_insert;
-use crate::ui::styles::AnsiText;
 
 /// What an operation acts on: either the marked changes in the log, or a
 /// fallback when none are marked. This distinction determines whether the log
@@ -724,7 +724,7 @@ fn ask_push(target: PushTarget, preview: String) -> AppAction {
     }
 
     // Preserve the layout, colors, and indentation of the jj output.
-    let text = preview.owned_ansi_text().ok();
+    let text = preview.into_text().ok();
     let preview = text.unwrap_or_else(|| Text::raw(preview));
 
     let mut question = Text::from("The push would perform the following actions:");

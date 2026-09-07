@@ -2,6 +2,7 @@
 operation that writes it to the user's config.
 */
 
+use ansi_to_tui::IntoText;
 use anyhow::Result;
 use ratatui::Frame;
 use ratatui::crossterm::event::Event;
@@ -22,7 +23,6 @@ use crate::theme::Role;
 use crate::ui::AppAction;
 use crate::ui::Component;
 use crate::ui::ComponentInputResult;
-use crate::ui::styles::AnsiText;
 use crate::ui::styles::POPUP_WIDTH_PERCENT;
 use crate::ui::styles::clear;
 use crate::ui::styles::create_popup_block;
@@ -91,7 +91,7 @@ impl Component for SettingValuePopup<'_> {
         let error_lines = self
             .error
             .as_ref()
-            .map(|err| format!("{err:#}").owned_ansi_text())
+            .map(|err| format!("{err:#}").into_text())
             .transpose()?
             .map(|text| text.lines);
         // What jj says about a value is a sentence rather than a line,

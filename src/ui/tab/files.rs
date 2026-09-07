@@ -1,5 +1,6 @@
 use std::vec;
 
+use ansi_to_tui::IntoText;
 use anyhow::Result;
 use ratatui::crossterm::event::Event;
 use ratatui::crossterm::event::KeyEventKind;
@@ -46,7 +47,6 @@ use crate::ui::panel::OutputPanel;
 use crate::ui::panel::OutputRequest;
 use crate::ui::panel::copy_marked;
 use crate::ui::panel::route_mouse;
-use crate::ui::styles::AnsiText;
 use crate::ui::styles::panel_block;
 use crate::ui::styles::panel_title;
 use crate::ui::styles::patched;
@@ -416,7 +416,7 @@ impl Component for FilesTab {
                         .enumerate()
                         .flat_map(|(i, file)| {
                             file.line
-                                .to_ansi_text()
+                                .to_text()
                                 .unwrap()
                                 .iter()
                                 .map(|line| {

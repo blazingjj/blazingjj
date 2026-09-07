@@ -1,5 +1,6 @@
 use std::fmt::Display;
 
+use ansi_to_tui::IntoText;
 use anyhow::Result;
 use ratatui::crossterm::event::Event;
 use ratatui::layout::Alignment;
@@ -33,7 +34,6 @@ use crate::theme::Role;
 use crate::ui::AppAction;
 use crate::ui::Component;
 use crate::ui::ComponentInputResult;
-use crate::ui::styles::AnsiText;
 use crate::ui::styles::clear;
 use crate::ui::styles::create_popup_block;
 use crate::ui::styles::refusal;
@@ -266,7 +266,7 @@ impl Component for BookmarkSetPopup<'_> {
                 BookmarkSetOption::Bookmark(bookmark) => {
                     Text::raw(bookmark.to_string()).patch_style(Role::Bookmark.style())
                 }
-                BookmarkSetOption::Error(err) => err.owned_ansi_text().unwrap(),
+                BookmarkSetOption::Error(err) => err.into_text().unwrap(),
             });
 
             let list = List::new(list_items)
