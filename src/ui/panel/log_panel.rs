@@ -3,6 +3,7 @@ the log, or the entries of the operation log. */
 
 use std::collections::HashSet;
 
+use ansi_to_tui::IntoText;
 use anyhow::Result;
 use ratatui::layout::Rect;
 use ratatui::prelude::*;
@@ -18,7 +19,6 @@ use crate::event::Mouse;
 use crate::theme::Role;
 use crate::ui::AppAction;
 use crate::ui::Component;
-use crate::ui::styles::AnsiText;
 use crate::ui::styles::panel_block;
 use crate::ui::styles::panel_title;
 use crate::ui::styles::patched;
@@ -142,7 +142,7 @@ impl<'a, T: LogItem> LogPanel<'a, T> {
         self.log_output_text = match self.log_output.as_ref() {
             Ok(log_output) => log_output
                 .graph
-                .owned_ansi_text()
+                .into_text()
                 .unwrap_or(Text::from("Could not turn text into TUI text (coloring)")),
             Err(_) => Text::default(),
         };

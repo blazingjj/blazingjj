@@ -1,3 +1,4 @@
+use ansi_to_tui::IntoText;
 use anyhow::Result;
 use ratatui::crossterm::event::Event;
 use ratatui::crossterm::event::KeyEventKind;
@@ -38,7 +39,6 @@ use crate::ui::panel::ListPane;
 use crate::ui::panel::MouseInput;
 use crate::ui::panel::copy_marked;
 use crate::ui::panel::route_mouse;
-use crate::ui::styles::AnsiText;
 use crate::ui::styles::panel_block;
 use crate::ui::styles::panel_title;
 use crate::ui::styles::patched;
@@ -534,7 +534,7 @@ impl Component for BookmarksTab {
                         vec![]
                     },
                     vec![Line::raw(""), Line::raw("")],
-                    err.to_string().owned_ansi_text()?.lines,
+                    err.to_string().into_text()?.lines,
                 ]
                 .concat(),
             };
