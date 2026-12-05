@@ -570,25 +570,25 @@ pub fn ask_open_file(config: JjConfig, head: &Head, revision: &str, file: &File)
     // checking anything out, so prioritize it if configured.
     if at_change && let Some(url) = config.editor_url(revision, path) {
         items.push((
-            Line::raw("Open the file at this revision"),
+            Line::raw("Open the file at this &revision"),
             open(OpenAt::AtRevision(url)),
         ));
     }
     if in_working_copy(path) {
         items.push((
-            Line::raw("Open the file as the working copy has it"),
+            Line::raw("Open the file as the &working copy has it"),
             open(OpenAt::WorkingCopy),
         ));
     }
     if at_change {
         if !head.immutable {
             items.push((
-                Line::raw("Check this change out and open the file there"),
+                Line::raw("Check this change &out and open the file there"),
                 open(OpenAt::Checkout(head.commit_id.clone())),
             ));
         }
         items.push((
-            Line::raw("Create a change on top of it and open the file there"),
+            Line::raw("&Create a change on top of it and open the file there"),
             open(OpenAt::NewOnTop(head.commit_id.clone())),
         ));
     }

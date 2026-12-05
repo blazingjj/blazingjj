@@ -261,6 +261,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   used; running one with `:` offers to run it in the terminal rather than
   hanging
 - The command popup can recall previous commands via the up and down arrow.
+- Shortcut keys in many menus
 
 ### Changed
 
