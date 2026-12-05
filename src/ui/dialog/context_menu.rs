@@ -39,7 +39,7 @@ pub fn log_context_menu(
 
     let mut items = vec![
         (
-            Line::raw("Edit"),
+            Line::raw("&Edit"),
             command::ask_edit(
                 selected,
                 format!("Change: {}", selected.change_id.as_str()),
@@ -47,14 +47,14 @@ pub fn log_context_menu(
             ),
         ),
         (
-            Line::raw("New"),
+            Line::raw("&New"),
             command::ask_new_change_from_selection(selected, marked, false),
         ),
         (
             Line::raw("New & describe"),
             command::ask_new_change_from_selection(selected, marked, true),
         ),
-        (Line::raw("Describe"), command::describe(selected)?),
+        (Line::raw("&Describe"), command::describe(selected)?),
         (
             Line::raw("Absorb"),
             AppAction::Run(Command::Absorb(selected.clone())),
@@ -65,9 +65,9 @@ pub fn log_context_menu(
         ),
         (
             Line::raw(if marked.is_empty() {
-                "Duplicate"
+                "&Duplicate"
             } else {
-                "Duplicate the marked changes"
+                "&Duplicate the marked changes"
             }),
             AppAction::Run(Command::Duplicate(ActsOn::marked_or(
                 marked,
@@ -80,11 +80,11 @@ pub fn log_context_menu(
     if marked.is_empty() || marked_elsewhere {
         items.push((
             Line::raw(if marked_elsewhere {
-                "Squash the marked changes into this"
+                "S&quash the marked changes into this"
             } else if selected_is_at {
-                "Squash @ into its parent"
+                "S&quash @ into its parent"
             } else {
-                "Squash @ into this"
+                "S&quash @ into this"
             }),
             command::ask_squash(selected, marked, false)?,
         ));
@@ -92,7 +92,7 @@ pub fn log_context_menu(
     // A single change has nothing to be taken apart from.
     if marked.len() > 1 {
         items.push((
-            Line::raw("Parallelize the marked changes"),
+            Line::raw("&Parallelize the marked changes"),
             command::parallelize(marked),
         ));
     }
@@ -102,9 +102,9 @@ pub fn log_context_menu(
     if (marked.is_empty() && !selected_is_at) || marked_elsewhere {
         items.push((
             Line::raw(if marked_elsewhere {
-                "Rebase the marked changes to this"
+                "&Rebase the marked changes to this"
             } else {
-                "Rebase @ to this"
+                "&Rebase @ to this"
             }),
             command::rebase(marked, selected)?,
         ));
@@ -115,15 +115,15 @@ pub fn log_context_menu(
             AppAction::SetPopup(Box::new(push_menu(anchor, selected))),
         ),
         (
-            Line::raw("Set bookmark"),
+            Line::raw("Set &bookmark"),
             command::set_bookmark(config, selected),
         ),
         (
-            Line::raw("Copy change id"),
+            Line::raw("Copy c&hange id"),
             AppAction::Run(Command::Copy(selected.change_id.as_string())),
         ),
         (
-            Line::raw("Copy commit id"),
+            Line::raw("Copy c&ommit id"),
             AppAction::Run(Command::Copy(selected.commit_id.as_str().to_owned())),
         ),
     ]);
@@ -137,11 +137,11 @@ pub fn files_context_menu(anchor: Option<Position>, file: &File, open: AppAction
     let items = vec![
         (Line::raw("Open in editor"), open),
         (
-            Line::raw("Restore"),
+            Line::raw("&Restore"),
             AppAction::Run(Command::RestoreFile(file.clone())),
         ),
         (
-            Line::raw("Untrack"),
+            Line::raw("&Untrack"),
             AppAction::Run(Command::UntrackFile(file.clone())),
         ),
     ];
@@ -153,15 +153,15 @@ pub fn files_context_menu(anchor: Option<Position>, file: &File, open: AppAction
 pub fn evolog_context_menu(anchor: Option<Position>, version: &Head, change: &Head) -> ChoicePopup {
     let items = vec![
         (
-            Line::raw("Show files"),
+            Line::raw("&Show files"),
             command::show_version_files(version, change),
         ),
         (
-            Line::raw("Duplicate"),
+            Line::raw("&Duplicate"),
             AppAction::Run(Command::Duplicate(ActsOn::change(&version.commit_id))),
         ),
         (
-            Line::raw("Copy commit id"),
+            Line::raw("Copy commit &id"),
             AppAction::Run(Command::Copy(version.commit_id.as_str().to_owned())),
         ),
     ];
@@ -173,15 +173,15 @@ pub fn evolog_context_menu(anchor: Option<Position>, version: &Head, change: &He
 pub fn op_log_context_menu(anchor: Option<Position>, operation: &Operation) -> ChoicePopup {
     let items = vec![
         (
-            Line::raw("Restore the repo to this operation"),
+            Line::raw("&Restore the repo to this operation"),
             command::ask_op_restore(operation),
         ),
         (
-            Line::raw("Revert this operation"),
+            Line::raw("Re&vert this operation"),
             command::ask_op_revert(operation),
         ),
         (
-            Line::raw("Copy operation id"),
+            Line::raw("Copy operation &id"),
             AppAction::Run(Command::Copy(operation.id.as_str().to_owned())),
         ),
     ];
@@ -198,52 +198,52 @@ pub fn bookmarks_context_menu(
     selected: Option<(&Bookmark, &Head)>,
 ) -> ChoicePopup {
     let mut items = vec![(
-        Line::raw("Create bookmark"),
+        Line::raw("&Create bookmark"),
         AppAction::SetPopup(Box::new(BookmarkNamePopup::new_create())),
     )];
     if let Some((bookmark, head)) = selected {
         items.extend([
             (
-                Line::raw("Rename"),
+                Line::raw("&Rename"),
                 AppAction::SetPopup(Box::new(BookmarkNamePopup::new_rename(
                     bookmark.name.clone(),
                 ))),
             ),
             (
-                Line::raw("Delete"),
+                Line::raw("&Delete"),
                 command::ask_delete_bookmark(&bookmark.name),
             ),
             (
-                Line::raw("Forget"),
+                Line::raw("&Forget"),
                 command::ask_forget_bookmark(&bookmark.name),
             ),
         ]);
         if bookmark.remote.is_some() {
             items.extend([
                 (
-                    Line::raw("Track"),
+                    Line::raw("&Track"),
                     AppAction::Run(Command::TrackBookmark(bookmark.clone())),
                 ),
                 (
-                    Line::raw("Untrack"),
+                    Line::raw("&Untrack"),
                     AppAction::Run(Command::UntrackBookmark(bookmark.clone())),
                 ),
             ]);
         }
         items.extend([
             (
-                Line::raw("Edit the change"),
+                Line::raw("&Edit the change"),
                 command::ask_edit(head, format!("Bookmark: {bookmark}"), false),
             ),
             (
-                Line::raw("New change"),
+                Line::raw("&New change"),
                 command::ask_new_change_from_bookmark(bookmark, head, false),
             ),
             (
-                Line::raw("New change & describe"),
+                Line::raw("New change & &describe"),
                 command::ask_new_change_from_bookmark(bookmark, head, true),
             ),
-            (Line::raw("View in log"), AppAction::ViewLog(head.clone())),
+            (Line::raw("&View in log"), AppAction::ViewLog(head.clone())),
         ]);
     }
 
