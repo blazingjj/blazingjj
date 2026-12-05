@@ -66,8 +66,81 @@ impl Choice {
 
 impl From<(Line<'static>, AppAction)> for Choice {
     fn from((label, action): (Line<'static>, AppAction)) -> Self {
-        Self::new(label, action)
+        let (parsed_label, shortcut_key) = extract_shortcut(label);
+        let mut choice = Self::new(parsed_label, action);
+        if let Some(k) = shortcut_key {
+            choice = choice.key(k);
+        }
+        choice
     }
+}
+
+/// Parses Turbo Vision-style `&x` shortcuts from a `Line`:
+/// - `&x` sets shortcut `x`, removes `&`, and underlines `x`.
+/// - `&&` renders a literal `&` without setting a shortcut.
+/// - Only the first unescaped `&<char>` becomes the shortcut key.
+fn extract_shortcut(line: Line<'static>) -> (Line<'static>, Option<char>) {
+    use ratatui::prelude::Modifier;
+    use ratatui::prelude::Span;
+    use ratatui::prelude::Style;
+
+    fn valid_shortcut(ch: char) -> bool {
+        ('0' <= ch && ch <= '9') ||
+        ('A' <= ch && ch <= 'Z') ||
+        ('a' <= ch && ch <= 'z')
+    }
+
+    fn flush_buf(buf: &mut String, style: Style, out: &mut Vec<Span<'static>>) {
+        if !buf.is_empty() {
+            out.push(Span::styled(std::mem::take(buf), style));
+        }
+    }
+
+    let mut shortcut: Option<char> = None;
+    let mut new_spans: Vec<Span<'static>> = Vec::with_capacity(line.spans.len());
+
+    let mut pending_amp = false;
+
+    for span in line.spans {
+        let base_style = span.style;
+        let mut buf = String::with_capacity(span.content.len());
+        let mut span_out: Vec<Span<'static>> = Vec::new();
+
+        for ch in span.content.chars() {
+            if pending_amp {
+                pending_amp = false;
+                if shortcut.is_none() && valid_shortcut(ch) {
+                    shortcut = Some(ch);
+                    flush_buf(&mut buf, base_style, &mut span_out);
+                    span_out.push(Span::styled(
+                        ch.to_string(),
+                        base_style.add_modifier(Modifier::UNDERLINED),
+                    ));
+                } else {
+                    // Not a valid shortcut, so keep the "&"
+                    buf.push('&');
+                    buf.push(ch);
+                }
+            } else if ch == '&' {
+                pending_amp = true;
+            } else {
+                buf.push(ch);
+            }
+        }
+
+        flush_buf(&mut buf, base_style, &mut span_out);
+        new_spans.extend(span_out);
+    }
+
+    // Trailing "&" at the very end of the line
+    if pending_amp {
+        new_spans.push(Span::raw("&"));
+    }
+
+    let mut new_line = Line::from(new_spans);
+    new_line.style = line.style;
+    new_line.alignment = line.alignment;
+    (new_line, shortcut)
 }
 
 pub struct ChoicePopup {
