@@ -85,9 +85,7 @@ fn extract_shortcut(line: Line<'static>) -> (Line<'static>, Option<char>) {
     use ratatui::prelude::Style;
 
     fn valid_shortcut(ch: char) -> bool {
-        ('0' <= ch && ch <= '9') ||
-        ('A' <= ch && ch <= 'Z') ||
-        ('a' <= ch && ch <= 'z')
+        ch.is_ascii_digit() || ch.is_ascii_uppercase() || ch.is_ascii_lowercase()
     }
 
     fn flush_buf(buf: &mut String, style: Style, out: &mut Vec<Span<'static>>) {
