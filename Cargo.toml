@@ -17,7 +17,6 @@ pkg-url = "{ repo }/releases/download/v{ version }/blazingjj-v{ version }-{ targ
 [dependencies]
 ansi-to-tui = "9.0.0"
 anyhow = "1.0.104"
-chrono = "0.4.45"
 clap = { version = "4.6.6", features = ["derive", "env"] }
 crossterm = { version = "0.29.0", features = ["osc52"] }
 insta = { version = "1.48.0", features = ["filters"] }
