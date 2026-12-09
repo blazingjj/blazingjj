@@ -249,11 +249,19 @@ impl ChoicePopup {
         (index < self.items.len()).then_some(index)
     }
 
-    /// The choice `key` picks, if it picks one at all.
-    fn item_with_key(&self, key: char) -> Option<usize> {
+    /// The choices which `key` picks, if it picks one at all.
+    fn items_with_key(&self, key: char) -> Vec<usize> {
         self.items
             .iter()
-            .position(|item| item.key == Some(key.to_ascii_lowercase()))
+            .enumerate()
+            .filter_map(|(index, item)| {
+                if item.key == Some(key.to_ascii_lowercase()) {
+                    Some(index)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     fn close() -> Result<ComponentInputResult> {
@@ -337,10 +345,30 @@ impl Component for ChoicePopup {
                 // The keys the popup itself answers to come first, so a
                 // choice cannot take one of them over.
                 PopupEvent::Unbound => {
-                    if let KeyCode::Char(key) = key.code
-                        && let Some(index) = self.item_with_key(key)
-                    {
-                        return self.pick(index);
+                    // Handle choice keys
+                    if let KeyCode::Char(key) = key.code {
+                        let choice_index = self.items_with_key(key);
+
+                        if choice_index.len() == 1 {
+                            // Pick the choice right away
+                            let index = choice_index[0];
+                            return self.pick(index);
+                        } else if choice_index.len() > 1 {
+                            // Select the next of multiple choices.
+                            // The user must press enter tp pick it.
+                            let choice_count = self.items.len();
+                            let start_index =
+                                self.list_state.selected().unwrap_or(choice_count - 1);
+                            let dist =
+                                |index| (index + choice_count - (start_index + 1)) % choice_count;
+                            let mut next_index: usize = start_index;
+                            for ci in choice_index {
+                                if dist(ci) < dist(next_index) {
+                                    next_index = ci;
+                                }
+                            }
+                            self.list_state.select(Some(next_index));
+                        }
                     }
                 }
             }
