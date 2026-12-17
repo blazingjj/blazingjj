@@ -397,6 +397,9 @@ impl<'a> LogTab<'a> {
             LogTabEvent::Describe => {
                 return Ok(Some(command::describe(&self.head)?));
             }
+            LogTabEvent::Commit => {
+                return Ok(Some(command::commit()?));
+            }
             LogTabEvent::EditRevset => {
                 let mut textarea = TextArea::new(
                     self.log_revset

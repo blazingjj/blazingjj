@@ -147,6 +147,17 @@ impl Commander {
             .context("Failed executing jj describe")
     }
 
+    /// Describe the working copy and create a new change on top. Maps to
+    /// `jj commit --message=<message>`
+    #[instrument(level = "trace", skip(self))]
+    pub fn run_commit(&self, message: &str) -> Result<()> {
+        // There is no `--stdin`; the `=` keeps a leading dash from being
+        // taken for a flag.
+        self.jj(["commit".to_owned(), format!("--message={message}")])
+            .run_void()
+            .context("Failed executing jj commit")
+    }
+
     /// Rebase changes. Maps to `jj rebase -s <rev> -d <rev>` or similar
     pub fn run_rebase(
         &self,
@@ -500,6 +511,27 @@ mod tests {
 
         let head = test_repo.commander.get_current_head()?.commit_id;
         assert_eq!(test_repo.commander.get_commit_description(&head)?, "-AAA");
+
+        Ok(())
+    }
+
+    #[test]
+    fn run_commit() -> Result<()> {
+        let test_repo = TestRepo::new()?;
+        let repo = &test_repo.commander;
+
+        for message in ["AAA\n\nbody", "-AAA", ""] {
+            let before = repo.get_current_head()?;
+            repo.run_commit(message)?;
+
+            let after = repo.get_current_head()?;
+            assert_ne!(after.change_id, before.change_id);
+            assert_eq!(repo.get_commit_description(&after.commit_id)?, "");
+
+            let parent = repo.get_commit_parent(&after.commit_id)?;
+            assert_eq!(parent.change_id, before.change_id);
+            assert_eq!(repo.get_commit_description(&parent.commit_id)?, message);
+        }
 
         Ok(())
     }

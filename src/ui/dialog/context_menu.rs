@@ -75,6 +75,9 @@ pub fn log_context_menu(
             ))),
         ),
     ];
+    if selected_is_at {
+        items.push((Line::raw("&Commit"), command::commit()?));
+    }
     // With marks in play it is those that are folded in, so marking the
     // destination alone leaves nothing to offer.
     if marked.is_empty() || marked_elsewhere {

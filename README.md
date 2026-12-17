@@ -18,6 +18,7 @@ Built in Rust with Ratatui. Interacts with `jj` CLI.
   - Go to a change's parent with `-` or its child with `+`
   - Edit changes with `e`/`E`
   - Describe changes with `d`
+  - Commit the working copy with `c`
   - Abandon changes with `a`
   - Duplicate a change with `D`
   - Rebase a change with `Ctrl+r`, picking what moves and where it lands
@@ -149,7 +150,7 @@ You can optionally configure the following options through your jj config:
   - `$revision` is the change id, except that a version out of the evolog and a divergent change are named by their commit id, those being what they are found by
 - `blazingjj.bookmark-template`: Change the bookmark name template for generated bookmark names. Defaults to `'push-' ++ change_id.short()`
   - If `blazingjj.bookmark-template` is not set but `templates.git_push_bookmark` is, the latter will be used
-- `blazingjj.describe-mode`: What describing a change puts up. Can be `popup` (default) for the built-in editor, or `jj` to hand the terminal to `jj describe` and your own editor
+- `blazingjj.describe-mode`: What describing a change puts up. Can be `popup` (default) for the built-in editor, or `jj` to hand the terminal to `jj describe` and your own editor. Committing goes by it as well, with `jj commit`
 - `blazingjj.confirm-push`: Whether a push is shown and asked about before it is sent. Defaults to `true`
   - What is shown is what `jj git push --dry-run` says the push would do, which is worked out from the repo's own record of the remote, without asking it
 - `blazingjj.layout`: Changes the layout of the main and details panel. Can be `horizontal` (default) or `vertical`
@@ -238,6 +239,8 @@ See all key mappings for the current tab with `?`.
 - Describe the highlighted change with `d` (`jj describe`)
   - Save with `Ctrl+s`
   - Cancel with `Esc`
+- Describe `@` and start a new change on top of it with `c` (`jj commit`),
+  whichever change is highlighted
 - Set a bookmark to the highlighted change with `b` (`jj bookmark set`)
   - Scroll in bookmark list with `j`/`k`
   - Create a new bookmark with `c`

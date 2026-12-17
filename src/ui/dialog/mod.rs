@@ -39,6 +39,7 @@ pub use context_menu::evolog_context_menu;
 pub use context_menu::files_context_menu;
 pub use context_menu::log_context_menu;
 pub use context_menu::op_log_context_menu;
+pub use describe::DescribeFor;
 pub use describe::DescribePopup;
 pub use describe::describe_action;
 pub use help::HelpPopup;

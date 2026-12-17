@@ -280,7 +280,7 @@ pub const SETTINGS: &[Setting] = &[
     Setting {
         key: "blazingjj.describe-mode",
         section: "Changes",
-        doc: "What describing a change puts up: the built-in editor, or `jj describe` with the terminal and your own editor.",
+        doc: "What describing a change puts up: the built-in editor, or jj with the terminal and your own editor.",
         fallback: "popup",
         kind: SettingKind::Choice(&["popup", "jj"]),
     },
