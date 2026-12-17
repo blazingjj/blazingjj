@@ -75,7 +75,7 @@ Built in Rust with Ratatui. Interacts with `jj` CLI.
   - Rebind any key from the `blazingjj.keybinds` row: `Enter` on an action
     takes the next key you press for it, `a` takes one more key beside the
     keys it has, `X` leaves it bound to nothing
-  - Recolor any element from the `blazingjj.colors` row: `Enter` on an element
+  - Recolor any element from the `blazingjj.styles` row: `Enter` on an element
     asks what it is drawn in, `b` what it is drawn on, `x` takes both back out;
     clearing either field takes just that one out
 - Config: Configure blazingjj with your jj config
@@ -102,7 +102,7 @@ To build and install a pre-release version: `cargo install --git https://github.
 >
 > - [`nightly`](https://github.com/blazingjj/blazingjj/releases/tag/nightly):
 >   `main`, rebuilt every night.
-> - [`dev`](https://github.com/blazingjj/blazingjj/releases/tag/dev): the `dev`
+> - [`dev-preview`](https://github.com/blazingjj/blazingjj/releases/tag/dev-preview): the `dev`
 >   branch, rebuilt on every push.
 >
 > These are previews for testing only, their tags move and carry no source, so
@@ -112,20 +112,20 @@ To build and install a pre-release version: `cargo install --git https://github.
 
 You can optionally configure the following options through your jj config:
 
-- `blazingjj.colors.scheme`: The colors the app is drawn in. One of `catppuccin-mocha`, `catppuccin-macchiato`, `catppuccin-frappe`, `catppuccin-latte`, `solarized-dark`, `solarized-light`, `tokyo-night`, `tokyo-night-storm`, `tokyo-night-moon` or `tokyo-night-day`. Without one, the terminal's own colors are used
+- `blazingjj.styles.scheme`: The colors the app is drawn in. One of `catppuccin-mocha`, `catppuccin-macchiato`, `catppuccin-frappe`, `catppuccin-latte`, `solarized-dark`, `solarized-light`, `tokyo-night`, `tokyo-night-storm`, `tokyo-night-moon` or `tokyo-night-day`. Without one, the terminal's own colors are used
   - A scheme says what the sixteen colors of the terminal palette look like, and the app draws almost everything in one of the sixteen, so picking one recolors all of it — including the dim text that is otherwise your terminal's `bright black`, which some palettes put too close to the background to read
-  - Individual elements can still be given colors of their own under `blazingjj.colors`, which win over the scheme
-- `blazingjj.colors.apply-to-jj`: Whether jj is told what to write its own output in, so the log, diffs and operation log match the frame around them. A scheme is, and so are `change-id` and `bookmark`, which jj draws rather than blazingjj and which are drawn in nothing else. Without either, jj is left entirely alone
+  - Individual elements can still be given colors of their own under `blazingjj.styles`, which win over the scheme
+- `blazingjj.styles.apply-to-jj`: Whether jj is told what to write its own output in, so the log, diffs and operation log match the frame around them. A scheme is, and so are `change-id` and `bookmark`, which jj draws rather than blazingjj and which are drawn in nothing else. Without either, jj is left entirely alone
   - jj names colors rather than giving them — all but a handful of its own `colors` settings name one of the sixteen — so what is handed over is jj's own settings with each name replaced by what the palette makes of it. jj goes on deciding which label is which color
   - It overrides whatever you have set under `colors` yourself, on the grounds that you set that for using jj on the command line. It only reaches the runs blazingjj renders itself: `jj describe` in your editor, a diff tool or a pager handed the terminal stays as you configured it
-- `blazingjj.colors.<element>`: The color an element of the interface is drawn in, as either the foreground color or a table of `fg` and `bg`: `jj config set --user blazingjj.colors.hint '{ fg = "#7aa2f7" }'`
-  - The elements are `default`, `highlight`, `hint`, `value`, `separator`, `border`, `panel-title`, `heading`, `workspace`, `popup-border`, `popup-title`, `button`, `button-active`, `error`, `warning`, `success`, `change-id`, `bookmark`, `file-added`, `file-modified`, `file-renamed`, `file-copied`, `file-deleted`, `conflict`, `diff-header`, `diff-file-header`, `diff-hunk-header`, `diff-added`, `diff-added-word`, `diff-removed` and `diff-removed-word`
-  - `change-id`, `bookmark` and the `diff-*` elements are jj's output rather than blazingjj's, so they reach the screen by being handed to jj, which `blazingjj.colors.apply-to-jj = false` turns off along with the scheme. A channel you say nothing about stays as jj draws it, so the working copy's own change id keeps the brighter tone jj tells it apart by
+- `blazingjj.styles.<element>`: How an element of the interface is drawn, as either the foreground color or a table of `fg`, `bg`, `bold`, `dim`, `italic` and `underline`: `jj config set --user blazingjj.styles.hint '{ fg = "#7aa2f7" }'`
+  - The elements are `default`, `highlight`, `hint`, `value`, `separator`, `border`, `tab`, `tab-active`, `panel-title`, `heading`, `workspace`, `popup-border`, `popup-title`, `button`, `button-active`, `error`, `warning`, `success`, `change-id`, `bookmark`, `file-added`, `file-modified`, `file-renamed`, `file-copied`, `file-deleted`, `conflict`, `diff-header`, `diff-file-header`, `diff-hunk-header`, `diff-added`, `diff-added-word`, `diff-removed` and `diff-removed-word`
+  - `change-id`, `bookmark` and the `diff-*` elements are jj's output rather than blazingjj's, so they reach the screen by being handed to jj, which `blazingjj.styles.apply-to-jj = false` turns off along with the scheme. A channel you say nothing about stays as jj draws it, so the working copy's own change id keeps the brighter tone jj tells it apart by
   - An element that is a kind of another falls back to that one before `default`, unless given its own: `button-active`, the button Enter presses, takes the `highlight`'s colors, `separator` takes the `hint`'s, and `diff-added-word` and `diff-removed-word` take the colors of the line they sit in
-  - `default` is what the rest fall back to: an element that says nothing about a color takes `default`'s, and where that says nothing either the terminal's own shows through. So setting `blazingjj.colors.default.bg` gives the whole interface a background, while leaving it unset keeps your terminal's
+  - `default` is what the rest fall back to: an element that says nothing about a color takes `default`'s, and where that says nothing either the terminal's own shows through. So setting `blazingjj.styles.default.bg` gives the whole interface a background, while leaving it unset keeps your terminal's
   - A color is one of the sixteen names (`red`, `bright black`, ...), an `#rrggbb` code, `ansi-color-0` through `ansi-color-255`, or `default` for the terminal's own. Names are read as jj reads them, so `white` is the dim one and `bright white` the bright one
-  - The `blazingjj.colors` row of the settings tab opens the list of elements, showing each drawn in its own colors, and changes them one at a time
-- `blazingjj.diff-format`: Change the default diff format. Can be `color-words`, `git`, `pager`, `delta`, `summary` or `stat`. Defaults to `color_words`
+  - The `blazingjj.styles` row of the settings tab opens the list of elements, showing each drawn in its own colors, and changes them one at a time
+- `blazingjj.diff-format`: Change the default diff format. Can be `color-words`, `git`, `pager`, `delta`, `summary` or `stat`. Defaults to `color-words`
   - If `blazingjj.diff-format` is not set but `ui.diff.format` is, the latter will be used
   - `delta` needs [delta](https://github.com/dandavison/delta) installed, and falls back to `color-words` without it
 - `blazingjj.diff-tool`: Specify which diff tool to use by default
@@ -157,7 +157,7 @@ You can optionally configure the following options through your jj config:
 - `blazingjj.layout-percent`: Changes the layout split of the main page. Should be number between 0 and 100. Defaults to `50`
 - `blazingjj.layout-preserve-ratio`: Whether a resized terminal keeps the ratio the tab is split in, so that both panels grow and shrink, rather than the size of the main panel. Defaults to `true`
 - `blazingjj.poll-interval`: Seconds between checks for work done outside the app. Set to `0` to only check when asked. Defaults to `1`
-  - What is found is picked up while the terminal window has no focus; while it has focus, the header's `R: refresh` hint turns red instead, as refreshing what is being read moves it
+  - What is found is picked up while the terminal window has no focus; while it has focus, the status bar's `R: refresh` hint turns red instead, as refreshing what is being read moves it
   - A terminal that does not report focus changes counts as always focused, so there the hint is all you get
 
 Example: `jj config set --user blazingjj.diff-format "color-words"` (for storing in [user config file](https://martinvonz.github.io/jj/latest/config/#user-config-file), repo config is also supported)
@@ -216,6 +216,7 @@ See all key mappings for the current tab with `?`.
 - View change files in files tab with `Enter`
 - View how the change evolved in the evolog tab with `v`
 - Go to the top/bottom of the visible log with `Ctrl+Home`/`Ctrl+End`
+- Read further back in the log with `m`
 - Go to the highlighted change's parent with `-` or to its child with `+`,
   choosing which one when there is more than one in view
 - Mark the highlighted change with `Space`, and prefix an operation with `;`
@@ -252,13 +253,17 @@ See all key mappings for the current tab with `?`.
 - Yank the change ID with `y` and the revision with `Y`
 - Git fetch with `f` (`jj git fetch`)
   - Git fetch all remotes with `F` (`jj git fetch --all-remotes`)
-- Git push the tracked bookmarks on the highlighted change with `p` (`jj git push -r`)
-  - Push its bookmarks the remote does not have yet as well with `Ctrl+p` (`jj git push --bookmark`)
-  - Push all tracked bookmarks with `P` (`jj git push --tracked`)
-  - Push all bookmarks, new ones included, with `Ctrl+P` (`jj git push --all`)
+- Open the push menu with `p` (`jj git push`), then pick what to push:
+  - `r`: the tracked bookmarks on the highlighted change
+  - `b`: the same, along with its bookmarks the remote does not have yet
+  - `t`: all tracked bookmarks
+  - `a`: all bookmarks, new ones included
+  - `c`: the highlighted change, under an auto-generated bookmark
+  - `n`: the highlighted change, under a bookmark you name
 
 ### Files tab
 
+- Open the highlighted file in an editor with `o`
 - Untrack the highlighted file with `x` (`jj file untrack`)
 - Restore the highlighted file with `r` (`jj restore`)
 
