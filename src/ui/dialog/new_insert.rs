@@ -12,15 +12,15 @@ use crate::ui::dialog::ChoicePopup;
 pub fn new_insert(target: &str, action: impl Fn(NewInsertMode) -> AppAction) -> ChoicePopup {
     let items = vec![
         (
-            Line::raw(format!("New child of {target}")),
+            Line::raw(format!("New &child of {target}")),
             action(NewInsertMode::Child),
         ),
         (
-            Line::raw(format!("Insert after {target}")),
+            Line::raw(format!("Insert &after {target}")),
             action(NewInsertMode::After),
         ),
         (
-            Line::raw(format!("Insert before {target}")),
+            Line::raw(format!("Insert &before {target}")),
             action(NewInsertMode::Before),
         ),
     ];

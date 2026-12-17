@@ -66,8 +66,79 @@ impl Choice {
 
 impl From<(Line<'static>, AppAction)> for Choice {
     fn from((label, action): (Line<'static>, AppAction)) -> Self {
-        Self::new(label, action)
+        let (parsed_label, shortcut_key) = extract_shortcut(label);
+        let mut choice = Self::new(parsed_label, action);
+        if let Some(k) = shortcut_key {
+            choice = choice.key(k);
+        }
+        choice
     }
+}
+
+/// Parses Turbo Vision-style `&x` shortcuts from a `Line`:
+/// - `&x` sets shortcut `x`, removes `&`, and underlines `x`.
+/// - `&&` renders a literal `&` without setting a shortcut.
+/// - Only the first unescaped `&<char>` becomes the shortcut key.
+fn extract_shortcut(line: Line<'static>) -> (Line<'static>, Option<char>) {
+    use ratatui::prelude::Modifier;
+    use ratatui::prelude::Span;
+    use ratatui::prelude::Style;
+
+    fn valid_shortcut(ch: char) -> bool {
+        ch.is_ascii_digit() || ch.is_ascii_uppercase() || ch.is_ascii_lowercase()
+    }
+
+    fn flush_buf(buf: &mut String, style: Style, out: &mut Vec<Span<'static>>) {
+        if !buf.is_empty() {
+            out.push(Span::styled(std::mem::take(buf), style));
+        }
+    }
+
+    let mut shortcut: Option<char> = None;
+    let mut new_spans: Vec<Span<'static>> = Vec::with_capacity(line.spans.len());
+
+    let mut pending_amp = false;
+
+    for span in line.spans {
+        let base_style = span.style;
+        let mut buf = String::with_capacity(span.content.len());
+        let mut span_out: Vec<Span<'static>> = Vec::new();
+
+        for ch in span.content.chars() {
+            if pending_amp {
+                pending_amp = false;
+                if shortcut.is_none() && valid_shortcut(ch) {
+                    shortcut = Some(ch.to_ascii_lowercase());
+                    flush_buf(&mut buf, base_style, &mut span_out);
+                    span_out.push(Span::styled(
+                        ch.to_string(),
+                        base_style.add_modifier(Modifier::UNDERLINED),
+                    ));
+                } else {
+                    // Not a valid shortcut, so keep the "&"
+                    buf.push('&');
+                    buf.push(ch);
+                }
+            } else if ch == '&' {
+                pending_amp = true;
+            } else {
+                buf.push(ch);
+            }
+        }
+
+        flush_buf(&mut buf, base_style, &mut span_out);
+        new_spans.extend(span_out);
+    }
+
+    // Trailing "&" at the very end of the line
+    if pending_amp {
+        new_spans.push(Span::raw("&"));
+    }
+
+    let mut new_line = Line::from(new_spans);
+    new_line.style = line.style;
+    new_line.alignment = line.alignment;
+    (new_line, shortcut)
 }
 
 pub struct ChoicePopup {
@@ -178,11 +249,19 @@ impl ChoicePopup {
         (index < self.items.len()).then_some(index)
     }
 
-    /// The choice `key` picks, if it picks one at all.
-    fn item_with_key(&self, key: char) -> Option<usize> {
+    /// The choices which `key` picks, if it picks one at all.
+    fn items_with_key(&self, key: char) -> Vec<usize> {
         self.items
             .iter()
-            .position(|item| item.key == Some(key.to_ascii_lowercase()))
+            .enumerate()
+            .filter_map(|(index, item)| {
+                if item.key == Some(key.to_ascii_lowercase()) {
+                    Some(index)
+                } else {
+                    None
+                }
+            })
+            .collect()
     }
 
     fn close() -> Result<ComponentInputResult> {
@@ -266,10 +345,30 @@ impl Component for ChoicePopup {
                 // The keys the popup itself answers to come first, so a
                 // choice cannot take one of them over.
                 PopupEvent::Unbound => {
-                    if let KeyCode::Char(key) = key.code
-                        && let Some(index) = self.item_with_key(key)
-                    {
-                        return self.pick(index);
+                    // Handle choice keys
+                    if let KeyCode::Char(key) = key.code {
+                        let choice_index = self.items_with_key(key);
+
+                        if choice_index.len() == 1 {
+                            // Pick the choice right away
+                            let index = choice_index[0];
+                            return self.pick(index);
+                        } else if choice_index.len() > 1 {
+                            // Select the next of multiple choices.
+                            // The user must press enter tp pick it.
+                            let choice_count = self.items.len();
+                            let start_index =
+                                self.list_state.selected().unwrap_or(choice_count - 1);
+                            let dist =
+                                |index| (index + choice_count - (start_index + 1)) % choice_count;
+                            let mut next_index: usize = start_index;
+                            for ci in choice_index {
+                                if dist(ci) < dist(next_index) {
+                                    next_index = ci;
+                                }
+                            }
+                            self.list_state.select(Some(next_index));
+                        }
                     }
                 }
             }
