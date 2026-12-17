@@ -313,7 +313,7 @@ See more in [keybindings.md](docs/keybindings.md)
 
 ### Setup
 
-1. Install Rust and
+1. Install Rust and [`jj`](https://martinvonz.github.io/jj/latest/install-and-setup)
 2. Clone repository
 3. Run with `cargo run`
 4. Build with `cargo build --release` (output in `target/release`)
