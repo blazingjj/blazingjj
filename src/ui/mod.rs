@@ -28,6 +28,9 @@ pub enum AppAction {
     ViewVersionFiles(Head),
     ViewEvolog(Head),
     ViewLog(Head),
+    /// Show the working copy change in the log, as found when this is
+    /// handled.
+    ViewWorkingCopy,
     /// Show the bookmark of this name, which may have just come into
     /// being.
     ViewBookmark(String),

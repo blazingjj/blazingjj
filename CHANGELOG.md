@@ -262,6 +262,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   hanging
 - The command popup can recall previous commands via the up and down arrow.
 - Shortcut keys in many menus
+- `c` in the log tab describes `@` and starts a new change on top of it
+  (`jj commit`)
 
 ### Changed
 

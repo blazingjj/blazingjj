@@ -34,41 +34,57 @@ use crate::ui::styles::clear;
 use crate::ui::styles::refusal;
 use crate::ui::utils::centered_rect_fixed;
 
+/// What a description is written for.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum DescribeFor {
+    /// Describing the change, and nothing more.
+    Describe,
+    /// Committing the change, which has to be the working copy.
+    Commit,
+}
+
 /// Put the user in front of an editor for `head`'s description, in whichever
 /// way `blazingjj.describe-mode` asks for. `seed` gives the text the in-app
 /// editor starts out with, and is only asked for when that is the editor in
 /// use.
 pub fn describe_action(
     head: &Head,
+    purpose: DescribeFor,
     seed: impl FnOnce() -> Result<Vec<String>>,
 ) -> Result<AppAction> {
     Ok(match get_env().jj_config.describe_mode() {
         DescribeMode::Popup => {
-            AppAction::SetPopup(Box::new(DescribePopup::new(head.clone(), seed()?)))
+            AppAction::SetPopup(Box::new(DescribePopup::new(head.clone(), purpose, seed()?)))
         }
-        DescribeMode::Jj => AppAction::RunInteractive(Interactive {
-            program: new_commander()
-                .jj(["describe", head.commit_id.as_str()])
-                .foreground(),
-            hold_screen: false,
-            on_success: Vec::new(),
-        }),
+        DescribeMode::Jj => {
+            let (args, on_success) = match purpose {
+                DescribeFor::Describe => (vec!["describe", head.commit_id.as_str()], vec![]),
+                DescribeFor::Commit => (vec!["commit"], vec![AppAction::ViewWorkingCopy]),
+            };
+            AppAction::RunInteractive(Interactive {
+                program: new_commander().jj(args).foreground(),
+                hold_screen: false,
+                on_success,
+            })
+        }
     })
 }
 
 pub struct DescribePopup<'a> {
     head: Head,
+    purpose: DescribeFor,
     textarea: TextArea<'a>,
     error: Option<String>,
     keybinds: PopupKeybinds,
 }
 
 impl DescribePopup<'_> {
-    fn new(head: Head, lines: Vec<String>) -> DescribePopup<'static> {
+    fn new(head: Head, purpose: DescribeFor, lines: Vec<String>) -> DescribePopup<'static> {
         let mut textarea = TextArea::new(lines);
         textarea.move_cursor(CursorMove::End);
         DescribePopup {
             head,
+            purpose,
             textarea,
             error: None,
             keybinds: PopupKeybinds::text(),
@@ -77,18 +93,31 @@ impl DescribePopup<'_> {
 
     /// The editor again with the description that was refused and what
     /// was said about it, so that it is not lost to a failed describe.
-    pub fn refused(head: Head, description: String, err: impl Display) -> DescribePopup<'static> {
+    pub fn refused(
+        head: Head,
+        purpose: DescribeFor,
+        description: String,
+        err: impl Display,
+    ) -> DescribePopup<'static> {
         DescribePopup {
             error: Some(format!("{err:#}")),
-            ..Self::new(head, description.split('\n').map(str::to_owned).collect())
+            ..Self::new(
+                head,
+                purpose,
+                description.split('\n').map(str::to_owned).collect(),
+            )
         }
     }
 }
 
 impl Component for DescribePopup<'_> {
     fn draw(&mut self, f: &mut Frame<'_>, area: Rect) -> Result<()> {
+        let title = match self.purpose {
+            DescribeFor::Describe => " Describe ",
+            DescribeFor::Commit => " Commit @ ",
+        };
         let block = Block::bordered()
-            .title(Span::styled(" Describe ", Role::PopupTitle.style()))
+            .title(Span::styled(title, Role::PopupTitle.style()))
             .title_alignment(Alignment::Center)
             .border_type(BorderType::Rounded)
             .border_style(Role::PopupBorder.style());
@@ -144,15 +173,16 @@ impl Component for DescribePopup<'_> {
             && key.kind == KeyEventKind::Press
         {
             match self.keybinds.match_event(key) {
-                // The popup stays up until the describe has gone
+                // The popup stays up until the operation has gone
                 // through, so that a refused description is not lost.
                 PopupEvent::Accept => {
-                    return Ok(ComponentInputResult::HandledAction(AppAction::Run(
-                        Command::Describe {
-                            head: self.head.clone(),
-                            description: self.textarea.lines().join("\n"),
-                        },
-                    )));
+                    let head = self.head.clone();
+                    let description = self.textarea.lines().join("\n");
+                    let command = match self.purpose {
+                        DescribeFor::Describe => Command::Describe { head, description },
+                        DescribeFor::Commit => Command::Commit { head, description },
+                    };
+                    return Ok(ComponentInputResult::HandledAction(AppAction::Run(command)));
                 }
                 PopupEvent::Cancel => {
                     return Ok(ComponentInputResult::HandledAction(AppAction::ClosePopup));

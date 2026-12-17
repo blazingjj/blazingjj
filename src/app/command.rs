@@ -47,6 +47,7 @@ use crate::ui::dialog::BookmarkNamePopup;
 use crate::ui::dialog::BookmarkSetPopup;
 use crate::ui::dialog::ChoicePopup;
 use crate::ui::dialog::ConfirmPopup;
+use crate::ui::dialog::DescribeFor;
 use crate::ui::dialog::DescribePopup;
 use crate::ui::dialog::LoaderPopup;
 use crate::ui::dialog::MessagePopup;
@@ -158,6 +159,12 @@ pub enum Command {
         head: Head,
         description: String,
     },
+    /// Describe the working copy and create a new change on top of it.
+    Commit {
+        /// The working copy change the description was written for.
+        head: Head,
+        description: String,
+    },
     Rebase {
         source: ActsOn,
         source_mode: RebaseSource,
@@ -266,7 +273,9 @@ impl Command {
                 let mut actions = vec![show_change(head.clone())];
                 actions.extend(taken);
                 if describe {
-                    actions.push(describe_action(&head, || Ok(vec![]))?);
+                    actions.push(describe_action(&head, DescribeFor::Describe, || {
+                        Ok(vec![])
+                    })?);
                 }
 
                 Ok(Some(AppAction::Multiple(actions)))
@@ -337,6 +346,21 @@ impl Command {
                     // input is not lost when rejected.
                     Err(err) => Ok(Some(AppAction::SetPopup(Box::new(DescribePopup::refused(
                         head,
+                        DescribeFor::Describe,
+                        description,
+                        err,
+                    ))))),
+                }
+            }
+            Command::Commit { head, description } => {
+                match new_commander().run_commit(&description) {
+                    Ok(()) => Ok(Some(AppAction::Multiple(vec![
+                        AppAction::ClosePopup,
+                        AppAction::ViewWorkingCopy,
+                    ]))),
+                    Err(err) => Ok(Some(AppAction::SetPopup(Box::new(DescribePopup::refused(
+                        head,
+                        DescribeFor::Commit,
                         description,
                         err,
                     ))))),
@@ -655,8 +679,33 @@ pub fn describe(head: &Head) -> Result<AppAction> {
         ));
     }
 
-    describe_action(head, || {
+    describe_action(head, DescribeFor::Describe, || {
         Ok(new_commander()
+            .get_commit_description(&head.commit_id)?
+            .split('\n')
+            .map(str::to_owned)
+            .collect())
+    })
+}
+
+/// Prompt to describe the working copy and create a new change on top of
+/// it, or say that it is immutable.
+pub fn commit() -> Result<AppAction> {
+    // Snapshotting here would move the repo under the view, and the commit
+    // be refused for it.
+    let mut commander = new_commander();
+    commander.ignore_working_copy();
+
+    let head = commander.get_current_head()?;
+    if head.immutable {
+        return Ok(message(
+            "Commit",
+            "The working copy cannot be committed because it is immutable.",
+        ));
+    }
+
+    describe_action(&head, DescribeFor::Commit, || {
+        Ok(commander
             .get_commit_description(&head.commit_id)?
             .split('\n')
             .map(str::to_owned)
@@ -1056,6 +1105,11 @@ fn show_change(change: Head) -> AppAction {
         AppAction::ChangeHead(change),
         AppAction::MarkTabsStale,
     ])
+}
+
+/// Display the working copy change in the log.
+pub fn show_working_copy() -> Result<AppAction> {
+    Ok(show_change(new_commander().get_current_head()?))
 }
 
 /// Handles repository movement due to an undone operation, updating tabs

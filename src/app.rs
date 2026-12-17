@@ -27,6 +27,7 @@ use tracing::warn;
 
 use crate::app::command::ask_update_stale_workspace;
 use crate::app::command::refuse_outdated_view;
+use crate::app::command::show_working_copy;
 use crate::app::repo_watch::Check;
 use crate::app::repo_watch::Moment;
 use crate::app::repo_watch::Moved;
@@ -602,6 +603,9 @@ impl<'a> App<'a> {
             AppAction::ViewLog(head) => {
                 self.log.set_head(head);
                 self.set_tab(TabId::Log);
+            }
+            AppAction::ViewWorkingCopy => {
+                self.handle_action(show_working_copy()?)?;
             }
             AppAction::ViewTab(tab) => {
                 self.set_tab(tab);

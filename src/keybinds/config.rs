@@ -131,6 +131,7 @@ pub struct LogTabKeybindsConfig {
     pub abandon: Option<Keybind>,
     pub absorb: Option<Keybind>,
     pub describe: Option<Keybind>,
+    pub commit: Option<Keybind>,
     pub edit_revset: Option<Keybind>,
     pub set_bookmark: Option<Keybind>,
     pub open_files: Option<Keybind>,
