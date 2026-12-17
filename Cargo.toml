@@ -5,6 +5,7 @@ version = "0.8.0"
 edition = "2024"
 license = "Apache-2.0"
 readme = "README.md"
+exclude = ["docs/screenshots"]
 repository = "https://github.com/blazingjj/blazingjj"
 authors = ["Charles Crete <charles@cretezy.com>"]
 rust-version = "1.88.0"

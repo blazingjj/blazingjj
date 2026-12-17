@@ -1,86 +1,61 @@
-<div class="title-block" style="text-align: center;" align="center">
+<div align="center">
 
-# blazingjj - A TUI for [Jujutsu/jj](https://github.com/jj-vcs/jj)
+<img alt="blazingjj logo" src="docs/logo.png" width="200" height="200">
 
-<p><img title="blazingjj logo" src="docs/logo.png" width="320" height="320"></p>
+# blazingjj
 
-Built in Rust with Ratatui. Interacts with `jj` CLI.
+**A TUI for [Jujutsu/jj](https://github.com/jj-vcs/jj)**
+
+[![crates.io](https://img.shields.io/crates/v/blazingjj)](https://crates.io/crates/blazingjj)
+[![License](https://img.shields.io/crates/l/blazingjj)](LICENSE)
+
+[Setup](#setup) · [Keys](docs/usage.md) · [Configuration](docs/configuration.md) · [Changelog](CHANGELOG.md)
+
+<img alt="Creating, describing and rebasing a change, then undoing the rebase from the operation log" src="docs/screenshots/demo.gif">
 
 </div>
 
 ## Features
 
-- Log
-  - Scroll through the jj log and view change details in side panel
-  - Create new changes from selected change with `n`, as its child or spliced
-    in before or after it
-  - Mark several changes with `Space` to make them the parents of a new change
-  - Go to a change's parent with `-` or its child with `+`
-  - Edit changes with `e`/`E`
-  - Describe changes with `d`
-  - Commit the working copy with `c`
-  - Abandon changes with `a`
-  - Duplicate a change with `D`
-  - Rebase a change with `Ctrl+r`, picking what moves and where it lands
-  - Absorb a change's diff into its mutable ancestors with `A`
-  - See different revset with `r`
-  - Set a bookmark to selected change with `b`
-  - Fetch/push with `f`/`p`
-  - Squash current changes to selected change with `s`/`S`
-  - Yank change ID/revision to the system clipboard with `y`/`Y`
-  - See how a change evolved with `v`
-- Files
-  - View files in current change and diff in side panel
-  - See a change's files from the log tab with `Enter`
-  - View conflicts list in current change
-  - Untrack a file with `x`, restore it with `r`
-- Bookmarks
-  - View list of bookmarks, including from all remotes with `a`
-  - Create with `c`, rename with `r`, delete with `d`, forget with `f`
-  - Track bookmarks with `t`, untrack bookmarks with `T`
-  - Point a bookmark at the selected line's change with `b`
-  - View a bookmark's change in the log with `Enter`
-  - Create new change with `n`, edit change with `e`/`E`
-- Evolog
-  - View the versions a change has had and what the rewrite that produced the
-    selected one changed
-  - See a change's evolog from the log tab with `v`
-  - View a version's files with `Enter`
-  - Duplicate a version as a new change with `D`, to recover what a rewrite
-    folded away
-  - Yank a version's revision to the system clipboard with `Y`
-- Operation log
-  - View what the repo has been through and what the selected operation did
-    to it
-  - Read further back with `m`
-  - Restore the repo to the selected operation with `r`, or take that one
-    operation back with `v`
-  - Yank an operation's id to the system clipboard with `Y`
-- Details panel: toggle between color words and git diff with `w`, wrapping
-  with `W`
-  - Render the git diff with [delta](https://github.com/dandavison/delta) by
-    toggling on to it, for as long as delta is installed; it is run in the
-    colors the app draws a diff in
-  - Render the git diff with any other pager by configuring
-    `blazingjj.diff-pager`
-- Mouse: scroll the panels, click to select, double click a change in the log
-  to mark it, drag the divider to resize, right click for the context menu,
-  drag over the details panel (or double click a word, triple click a line) to
-  copy its text
-- Settings
-  - Change any of the options below from within blazingjj, without leaving for
-    an editor
-  - Change the selected setting with `Enter`, take it back out of your config
-    with `x` or by clearing the field the value is typed in
-  - Rebind any key from the `blazingjj.keybinds` row: `Enter` on an action
-    takes the next key you press for it, `a` takes one more key beside the
-    keys it has, `X` leaves it bound to nothing
-  - Recolor any element from the `blazingjj.styles` row: `Enter` on an element
-    asks what it is drawn in, `b` what it is drawn on, `x` takes both back out;
-    clearing either field takes just that one out
-- Config: Configure blazingjj with your jj config
-- Command box: Run jj commands directly in blazingjj with `:`
-- Help: See all key mappings with `?`
+### Reshape your history
+
+Create, describe, squash, rebase, absorb or abandon changes with a key each.
+Mark several with `Space` and prefix a key with `;` to act on all of them.
+
+<img alt="Rebasing two marked changes in the log tab" src="docs/screenshots/rebase.png">
+
+### See everything jj knows
+
+<table>
+<tr>
+<td width="50%"><b>Files</b>: what a change touches, conflicts included<br><br><img alt="Files tab" src="docs/screenshots/files.png"></td>
+<td width="50%"><b>Bookmarks</b>: local and remote, tracked or not<br><br><img alt="Bookmarks tab" src="docs/screenshots/bookmarks.png"></td>
+</tr>
+<tr>
+<td><b>Evolog</b>: how a change came to be, version by version<br><br><img alt="Evolog tab" src="docs/screenshots/evolog.png"></td>
+<td><b>Operation log</b>: restore the repo to any point, or revert one operation<br><br><img alt="Operation log tab" src="docs/screenshots/op-log.png"></td>
+</tr>
+</table>
+
+### Make it yours
+
+Pick one of ten color schemes or style every element yourself, rebind any key,
+and render diffs with [delta](https://github.com/dandavison/delta) or another
+pager. All of it can be changed from the settings tab, without a restart.
+
+<img alt="The log tab in Catppuccin Latte, Solarized Dark, Solarized Light and Tokyo Night" src="docs/screenshots/schemes.png">
+
+<details>
+<summary>The settings tab</summary>
+<br>
+<img alt="Settings tab" src="docs/screenshots/settings.png">
+</details>
+
+### And also
+
+- **Mouse support**: click, scroll, resize, right click for a context menu
+- **Any jj command**: run it with `:`, or with `!` if it needs the terminal
+- **Help** for the current tab, always a `?` away
 
 ## Setup
 
@@ -150,6 +125,11 @@ blazingjj has 2 debugging tools:
 
 1. Logging: Enabled by setting `BLAZINGJJ_LOG=1` when running. Produces a `blazingjj.log` log file
 2. Tracing: Enabled by setting `BLAZINGJJ_TRACE=1` when running. Produces `trace-*.json` Chrome trace file, for `chrome://tracing` or [ui.perfetto.dev](https://ui.perfetto.dev)
+
+### Screenshots
+
+Record the screenshots in this README anew with `docs/screenshots/record.sh`, which needs
+[vhs](https://github.com/charmbracelet/vhs), ffmpeg and ImageMagick.
 
 ## Release process
 
