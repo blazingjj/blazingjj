@@ -17,7 +17,7 @@ use crate::background_tasks::TaskSlot;
 use crate::commander::CommandError;
 use crate::commander::bookmarks::Bookmark;
 use crate::commander::bookmarks::BookmarkLine;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::event::Mouse;
 use crate::keybinds::Binding;
@@ -85,15 +85,16 @@ fn is_same_bookmark(current: &BookmarkLine, listed: &BookmarkLine) -> bool {
 fn is_same_target(current: &BookmarkLine, listed: &BookmarkLine) -> bool {
     let (
         BookmarkLine::Parsed {
-            head: current_head, ..
+            revision: current_revision,
+            ..
         },
-        BookmarkLine::Parsed { head, .. },
+        BookmarkLine::Parsed { revision, .. },
     ) = (current, listed)
     else {
         return is_same_bookmark(current, listed);
     };
 
-    is_same_bookmark(current, listed) && current_head == head
+    is_same_bookmark(current, listed) && current_revision == revision
 }
 
 fn get_current_bookmark_index(
@@ -161,16 +162,16 @@ impl BookmarksTab {
             .map(|bookmark| bookmark.to_owned());
 
         // Every listed bookmark is one we may come to show
-        let heads = self
+        let revisions = self
             .bookmarks_output
             .iter()
             .flatten()
             .filter_map(|line| match line {
-                BookmarkLine::Parsed { head, .. } => Some(head.clone()),
+                BookmarkLine::Parsed { revision, .. } => Some(revision.clone()),
                 BookmarkLine::Unparsable(_) => None,
             })
             .collect();
-        self.bookmark_panel.set_active(heads);
+        self.bookmark_panel.set_active(revisions);
 
         self.show_bookmark();
     }
@@ -197,12 +198,17 @@ impl BookmarksTab {
     }
 
     /// The first listed bookmark `matches` takes.
-    fn find_bookmark(&self, matches: impl Fn(&Bookmark, &Head) -> bool) -> Option<BookmarkLine> {
+    fn find_bookmark(
+        &self,
+        matches: impl Fn(&Bookmark, &Revision) -> bool,
+    ) -> Option<BookmarkLine> {
         self.bookmarks_output
             .iter()
             .flatten()
             .find(|line| match line {
-                BookmarkLine::Parsed { bookmark, head, .. } => matches(bookmark, head),
+                BookmarkLine::Parsed {
+                    bookmark, revision, ..
+                } => matches(bookmark, revision),
                 BookmarkLine::Unparsable(_) => false,
             })
             .cloned()
@@ -211,13 +217,13 @@ impl BookmarksTab {
     /// Have the details panel show the change the selected bookmark
     /// points at.
     fn show_bookmark(&mut self) {
-        let (head, title) = match self.bookmark.as_ref() {
-            Some(BookmarkLine::Parsed { bookmark, head, .. }) => {
-                (Some(head.clone()), format!(" Bookmark {bookmark} "))
-            }
+        let (revision, title) = match self.bookmark.as_ref() {
+            Some(BookmarkLine::Parsed {
+                bookmark, revision, ..
+            }) => (Some(revision.clone()), format!(" Bookmark {bookmark} ")),
             _ => (None, " Bookmark ".to_owned()),
         };
-        self.bookmark_panel.show(head, title);
+        self.bookmark_panel.show(revision, title);
     }
 
     fn scroll_bookmarks(&mut self, scroll: isize) {
@@ -253,11 +259,11 @@ impl BookmarksTab {
     /// is on points at, if the selection is on one there to be operated
     /// on. A bookmark with more than one target is listed once per
     /// target, so the line says which of them an operation acts on.
-    fn selected_target(&self) -> Option<(&Bookmark, &Head)> {
+    fn selected_target(&self) -> Option<(&Bookmark, &Revision)> {
         match self.bookmark.as_ref() {
-            Some(BookmarkLine::Parsed { bookmark, head, .. }) if bookmark.present => {
-                Some((bookmark, head))
-            }
+            Some(BookmarkLine::Parsed {
+                bookmark, revision, ..
+            }) if bookmark.present => Some((bookmark, revision)),
             _ => None,
         }
     }
@@ -329,31 +335,31 @@ impl BookmarksTab {
                 }
             }
             BookmarksTabEvent::SetBookmark => {
-                if let Some((bookmark, head)) = self.selected_target() {
-                    return Ok(Some(command::ask_set_bookmark(bookmark, head)));
+                if let Some((bookmark, revision)) = self.selected_target() {
+                    return Ok(Some(command::ask_set_bookmark(bookmark, revision)));
                 }
             }
             BookmarksTabEvent::NewChange { describe } => {
-                if let Some((bookmark, head)) = self.selected_target() {
+                if let Some((bookmark, revision)) = self.selected_target() {
                     return Ok(Some(command::ask_new_change(
-                        ActsOn::change(&head.commit_id),
+                        ActsOn::change(&revision.commit_id),
                         &bookmark.to_string(),
                         describe,
                     )));
                 }
             }
             BookmarksTabEvent::EditChange { ignore_immutable } => {
-                if let Some((bookmark, head)) = self.selected_target() {
+                if let Some((bookmark, revision)) = self.selected_target() {
                     return Ok(Some(command::ask_edit(
-                        head,
+                        revision,
                         format!("Bookmark: {bookmark}"),
                         ignore_immutable,
                     )));
                 }
             }
             BookmarksTabEvent::ViewInLog => {
-                if let Some((_, head)) = self.selected_target() {
-                    return Ok(Some(AppAction::ViewLog(head.clone())));
+                if let Some((_, revision)) = self.selected_target() {
+                    return Ok(Some(AppAction::ViewLog(revision.clone())));
                 }
             }
             // Not an operation of its own; the key handler deals with it.
@@ -404,11 +410,11 @@ impl Tab for BookmarksTab {
     /// it holds is going to end up under. Stays where it is when there
     /// is no bookmark behind the working copy at all.
     fn focus_current(&mut self) -> Result<()> {
-        let current = new_commander().get_current_head()?;
+        let current = new_commander().get_current_revision()?;
 
         // A bookmark on the working copy is in the list we already hold,
         // so finding one there saves asking jj what lies behind it.
-        let mut found = self.find_bookmark(|_, head| *head == current);
+        let mut found = self.find_bookmark(|_, revision| *revision == current);
         if found.is_none()
             && let Some(name) = new_commander().get_nearest_bookmark(&current.commit_id)?
         {
@@ -437,12 +443,12 @@ impl Tab for BookmarksTab {
     /// command run here can name either. A line that is no bookmark to
     /// operate on names neither.
     fn selection(&self) -> Selection {
-        let Some((bookmark, head)) = self.selected_target() else {
+        let Some((bookmark, revision)) = self.selected_target() else {
             return Selection::default();
         };
 
         Selection::default()
-            .revision(head, false)
+            .revision(revision, false)
             .bookmark(&bookmark.to_string())
     }
 
@@ -632,7 +638,7 @@ mod tests {
     use super::*;
     use crate::commander::ids::ChangeId;
     use crate::commander::ids::CommitId;
-    use crate::commander::log::Head;
+    use crate::commander::log::Revision;
 
     /// A listed bookmark of this name pointing at this change.
     fn line(name: &str, commit_id: &str) -> BookmarkLine {
@@ -643,7 +649,7 @@ mod tests {
                 remote: None,
                 present: true,
             },
-            head: Head {
+            revision: Revision {
                 change_id: ChangeId(commit_id.to_owned()),
                 commit_id: CommitId(commit_id.to_owned()),
                 divergent: false,

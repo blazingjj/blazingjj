@@ -9,7 +9,7 @@ use crate::background_tasks::TaskOutput;
 use crate::background_tasks::TaskSlot;
 use crate::commander::cancel::CancelToken;
 use crate::commander::ids::CommitId;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::env::DiffFormat;
 
@@ -26,12 +26,12 @@ pub struct EvologShowKey {
 }
 
 impl OutputKey for EvologShowKey {
-    type Subject = Head;
+    type Subject = Revision;
     type Identity = CommitId;
 
     const COMMAND: &'static str = "jj evolog";
 
-    fn new(entry: Head, format: DiffFormat) -> Self {
+    fn new(entry: Revision, format: DiffFormat) -> Self {
         Self {
             commit_id: entry.commit_id,
             format,
@@ -75,7 +75,7 @@ mod tests {
     /// An entry of the evolog of change "change"
     fn key(commit_id: &str, format: DiffFormat) -> EvologShowKey {
         EvologShowKey::new(
-            Head {
+            Revision {
                 change_id: ChangeId("change".to_owned()),
                 commit_id: CommitId(commit_id.to_owned()),
                 divergent: false,

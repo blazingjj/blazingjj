@@ -30,7 +30,7 @@ use crate::commander::jj::NewInsertMode;
 use crate::commander::jj::PushTarget;
 use crate::commander::jj::RebaseSource;
 use crate::commander::jj::RebaseTarget;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::commander::operation::Operation;
 use crate::commander::program::Program;
@@ -130,7 +130,7 @@ pub enum Command {
     Copy(String),
     Duplicate(ActsOn),
     Parallelize(ActsOn),
-    Absorb(Head),
+    Absorb(Revision),
     /// Create a change from the target specified by `acts_on`,
     /// inserted where `insert` dictates.
     New {
@@ -142,7 +142,7 @@ pub enum Command {
     /// `target`.
     Squash {
         from: Option<Revset>,
-        target: Head,
+        target: Revision,
         ignore_immutable: bool,
     },
     Edit {
@@ -153,22 +153,22 @@ pub enum Command {
     /// moving the selection away from them.
     Abandon {
         marked: Vec<CommitId>,
-        selected: Head,
+        selected: Revision,
     },
     Describe {
-        head: Head,
+        revision: Revision,
         description: String,
     },
     /// Describe the working copy and create a new change on top of it.
     Commit {
         /// The working copy change the description was written for.
-        head: Head,
+        revision: Revision,
         description: String,
     },
     Rebase {
         source: ActsOn,
         source_mode: RebaseSource,
-        target: Head,
+        target: Revision,
         target_mode: RebaseTarget,
     },
     Push(PushTarget),
@@ -253,8 +253,10 @@ impl Command {
                     Err(err) => Ok(Some(refused("Parallelize", err))),
                 }
             }
-            Command::Absorb(head) => match new_commander().run_absorb(&head.commit_id) {
-                Ok(()) => Ok(Some(show_change(new_commander().get_head_latest(&head)?))),
+            Command::Absorb(revision) => match new_commander().run_absorb(&revision.commit_id) {
+                Ok(()) => Ok(Some(show_change(
+                    new_commander().get_revision_latest(&revision)?,
+                ))),
                 Err(err) => Ok(Some(refused("Absorb", err))),
             },
             Command::New {
@@ -269,11 +271,11 @@ impl Command {
                     return Ok(Some(refused("New", err)));
                 }
 
-                let head = new_commander().get_current_head()?;
-                let mut actions = vec![show_change(head.clone())];
+                let revision = new_commander().get_current_revision()?;
+                let mut actions = vec![show_change(revision.clone())];
                 actions.extend(taken);
                 if describe {
-                    actions.push(describe_action(&head, DescribeFor::Describe, || {
+                    actions.push(describe_action(&revision, DescribeFor::Describe, || {
                         Ok(vec![])
                     })?);
                 }
@@ -292,7 +294,7 @@ impl Command {
                     // Folding the working copy moves it, so the view follows it;
                     // folding marked changes leaves the view where it was.
                     Ok(()) if marked => Ok(Some(rewritten(marks_taken(marked)))),
-                    Ok(()) => Ok(Some(show_change(new_commander().get_current_head()?))),
+                    Ok(()) => Ok(Some(show_change(new_commander().get_current_revision()?))),
                     Err(err) => Ok(Some(refused("Squash", err))),
                 }
             }
@@ -300,7 +302,7 @@ impl Command {
                 revset,
                 ignore_immutable,
             } => match new_commander().run_edit(revset, ignore_immutable) {
-                Ok(()) => Ok(Some(show_change(new_commander().get_current_head()?))),
+                Ok(()) => Ok(Some(show_change(new_commander().get_current_revision()?))),
                 Err(err) => Ok(Some(refused("Edit", err))),
             },
             Command::Abandon { marked, selected } => {
@@ -329,43 +331,47 @@ impl Command {
                     AppAction::ViewLog(moved_to.clone()),
                 ];
                 if moved_to != selected {
-                    actions.push(AppAction::ChangeHead(moved_to));
+                    actions.push(AppAction::ChangeRevision(moved_to));
                 }
                 actions.push(AppAction::MarkTabsStale);
 
                 Ok(Some(AppAction::Multiple(actions)))
             }
-            Command::Describe { head, description } => {
-                match new_commander().run_describe(&head.commit_id, &description) {
+            Command::Describe {
+                revision,
+                description,
+            } => {
+                match new_commander().run_describe(&revision.commit_id, &description) {
                     Ok(()) => Ok(Some(AppAction::Multiple(vec![
                         AppAction::ClosePopup,
-                        AppAction::ViewLog(new_commander().get_head_latest(&head)?),
+                        AppAction::ViewLog(new_commander().get_revision_latest(&revision)?),
                         AppAction::MarkTabsStale,
                     ]))),
                     // Restore the editor with the written description so user
                     // input is not lost when rejected.
                     Err(err) => Ok(Some(AppAction::SetPopup(Box::new(DescribePopup::refused(
-                        head,
+                        revision,
                         DescribeFor::Describe,
                         description,
                         err,
                     ))))),
                 }
             }
-            Command::Commit { head, description } => {
-                match new_commander().run_commit(&description) {
-                    Ok(()) => Ok(Some(AppAction::Multiple(vec![
-                        AppAction::ClosePopup,
-                        AppAction::ViewWorkingCopy,
-                    ]))),
-                    Err(err) => Ok(Some(AppAction::SetPopup(Box::new(DescribePopup::refused(
-                        head,
-                        DescribeFor::Commit,
-                        description,
-                        err,
-                    ))))),
-                }
-            }
+            Command::Commit {
+                revision,
+                description,
+            } => match new_commander().run_commit(&description) {
+                Ok(()) => Ok(Some(AppAction::Multiple(vec![
+                    AppAction::ClosePopup,
+                    AppAction::ViewWorkingCopy,
+                ]))),
+                Err(err) => Ok(Some(AppAction::SetPopup(Box::new(DescribePopup::refused(
+                    revision,
+                    DescribeFor::Commit,
+                    description,
+                    err,
+                ))))),
+            },
             Command::Rebase {
                 source,
                 source_mode,
@@ -524,12 +530,18 @@ fn open_file(file: &File, at: &OpenAt) -> Result<Option<AppAction>> {
     let (moved, target) = match at {
         OpenAt::WorkingCopy => (None, path),
         OpenAt::Checkout(commit_id) => match new_commander().run_edit(commit_id, false) {
-            Ok(()) => (Some(show_change(new_commander().get_current_head()?)), path),
+            Ok(()) => (
+                Some(show_change(new_commander().get_current_revision()?)),
+                path,
+            ),
             Err(err) => return Ok(Some(refused("Edit", err))),
         },
         OpenAt::NewOnTop(commit_id) => {
             match new_commander().run_new_with_insert(commit_id, NewInsertMode::Child) {
-                Ok(()) => (Some(show_change(new_commander().get_current_head()?)), path),
+                Ok(()) => (
+                    Some(show_change(new_commander().get_current_revision()?)),
+                    path,
+                ),
                 Err(err) => return Ok(Some(refused("New", err))),
             }
         }
@@ -570,10 +582,15 @@ fn open_in_editor(editor: &Editor, target: &str) -> Option<AppAction> {
     }
 }
 
-/// Prompt the user where to open `file` (associated with `head`, identified by
-/// `revision`), offering options such as the working copy version, the change
+/// Prompt the user where to open `file` (associated with `revision`, identified by
+/// `revision_id`), offering options such as the working copy version, the change
 /// version (checking it out first), or directly via an editor URL if supported.
-pub fn ask_open_file(config: JjConfig, head: &Head, revision: &str, file: &File) -> AppAction {
+pub fn ask_open_file(
+    config: JjConfig,
+    revision: &Revision,
+    revision_id: &str,
+    file: &File,
+) -> AppAction {
     let open = |at| {
         AppAction::Run(Command::OpenFile {
             file: file.clone(),
@@ -592,7 +609,7 @@ pub fn ask_open_file(config: JjConfig, head: &Head, revision: &str, file: &File)
     let mut items = Vec::new();
     // An editor that reads revisions directly accesses the file without
     // checking anything out, so prioritize it if configured.
-    if at_change && let Some(url) = config.editor_url(revision, path) {
+    if at_change && let Some(url) = config.editor_url(revision_id, path) {
         items.push((
             Line::raw("Open the file at this &revision"),
             open(OpenAt::AtRevision(url)),
@@ -605,15 +622,15 @@ pub fn ask_open_file(config: JjConfig, head: &Head, revision: &str, file: &File)
         ));
     }
     if at_change {
-        if !head.immutable {
+        if !revision.immutable {
             items.push((
                 Line::raw("Check this change &out and open the file there"),
-                open(OpenAt::Checkout(head.commit_id.clone())),
+                open(OpenAt::Checkout(revision.commit_id.clone())),
             ));
         }
         items.push((
             Line::raw("&Create a change on top of it and open the file there"),
-            open(OpenAt::NewOnTop(head.commit_id.clone())),
+            open(OpenAt::NewOnTop(revision.commit_id.clone())),
         ));
     }
 
@@ -637,7 +654,7 @@ fn in_working_copy(path: &str) -> bool {
 /// Prompt to create a new change from the marked changes, or from `selected`
 /// if none are marked.
 pub fn ask_new_change_from_selection(
-    selected: &Head,
+    selected: &Revision,
     marked: &[CommitId],
     describe: bool,
 ) -> AppAction {
@@ -652,16 +669,20 @@ pub fn ask_new_change_from_selection(
 }
 
 /// Prompt to create a new change from the commit pointed to by a bookmark.
-pub fn ask_new_change_from_bookmark(bookmark: &Bookmark, head: &Head, describe: bool) -> AppAction {
+pub fn ask_new_change_from_bookmark(
+    bookmark: &Bookmark,
+    revision: &Revision,
+    describe: bool,
+) -> AppAction {
     ask_new_change(
-        ActsOn::change(&head.commit_id),
+        ActsOn::change(&revision.commit_id),
         &bookmark.to_string(),
         describe,
     )
 }
 
 /// View files for a specific version of `change`.
-pub fn show_version_files(version: &Head, change: &Head) -> AppAction {
+pub fn show_version_files(version: &Revision, change: &Revision) -> AppAction {
     if version.commit_id == change.commit_id {
         AppAction::ViewFiles(version.clone())
     } else {
@@ -669,19 +690,19 @@ pub fn show_version_files(version: &Head, change: &Head) -> AppAction {
     }
 }
 
-/// Prompt to describe `head`, returning an error if immutable or opening
+/// Prompt to describe `revision`, returning an error if immutable or opening
 /// the editor with the current description.
-pub fn describe(head: &Head) -> Result<AppAction> {
-    if head.immutable {
+pub fn describe(revision: &Revision) -> Result<AppAction> {
+    if revision.immutable {
         return Ok(message(
             "Describe",
             "The change cannot be described because it is immutable.",
         ));
     }
 
-    describe_action(head, DescribeFor::Describe, || {
+    describe_action(revision, DescribeFor::Describe, || {
         Ok(new_commander()
-            .get_commit_description(&head.commit_id)?
+            .get_commit_description(&revision.commit_id)?
             .split('\n')
             .map(str::to_owned)
             .collect())
@@ -696,17 +717,17 @@ pub fn commit() -> Result<AppAction> {
     let mut commander = new_commander();
     commander.ignore_working_copy();
 
-    let head = commander.get_current_head()?;
-    if head.immutable {
+    let revision = commander.get_current_revision()?;
+    if revision.immutable {
         return Ok(message(
             "Commit",
             "The working copy cannot be committed because it is immutable.",
         ));
     }
 
-    describe_action(&head, DescribeFor::Commit, || {
+    describe_action(&revision, DescribeFor::Commit, || {
         Ok(commander
-            .get_commit_description(&head.commit_id)?
+            .get_commit_description(&revision.commit_id)?
             .split('\n')
             .map(str::to_owned)
             .collect())
@@ -729,7 +750,7 @@ pub fn parallelize(marked: &[CommitId]) -> AppAction {
 
 /// Prompt to rebase `marked` onto `destination`.
 /// Rebase the working copy if 'marked' is empty.
-pub fn rebase(marked: &[CommitId], destination: &Head) -> Result<AppAction> {
+pub fn rebase(marked: &[CommitId], destination: &Revision) -> Result<AppAction> {
     // If the destination is among the marked sources, exclude it to avoid rebasing onto itself.
     let sources: Vec<_> = marked
         .iter()
@@ -745,7 +766,7 @@ pub fn rebase(marked: &[CommitId], destination: &Head) -> Result<AppAction> {
             changes,
             count: sources.len(),
         },
-        None => RebaseSources::WorkingCopy(new_commander().get_current_head()?),
+        None => RebaseSources::WorkingCopy(new_commander().get_current_revision()?),
     };
 
     Ok(AppAction::SetPopup(Box::new(RebasePopup::new(
@@ -792,7 +813,7 @@ fn ask_push(target: PushTarget, preview: String) -> AppAction {
 /// Push according to `scope` relative to `selected`. Pushing new bookmarks
 /// requires naming them explicitly, as jj only tracks remote bookmarks when
 /// requested by name.
-pub fn push(selected: &Head, scope: PushScope) -> AppAction {
+pub fn push(selected: &Revision, scope: PushScope) -> AppAction {
     let revset = Revset::from(&selected.commit_id);
     let target = match scope {
         // Both scopes send the change's bookmarks;
@@ -833,12 +854,12 @@ pub fn push_command(target: PushTarget) -> Command {
     }
 }
 
-/// Prompt to create or move a bookmark on `head`.
-pub fn set_bookmark(config: JjConfig, head: &Head) -> AppAction {
+/// Prompt to create or move a bookmark on `revision`.
+pub fn set_bookmark(config: JjConfig, revision: &Revision) -> AppAction {
     AppAction::SetPopup(Box::new(BookmarkSetPopup::new(
         config,
-        Some(head.change_id.clone()),
-        head.commit_id.clone(),
+        Some(revision.change_id.clone()),
+        revision.commit_id.clone(),
     )))
 }
 
@@ -858,7 +879,7 @@ pub fn ask_new_change(acts_on: ActsOn, target: &str, describe: bool) -> AppActio
 /// into `selected`, handling target validation, immutability rejections, and
 /// confirmation.
 pub fn ask_squash(
-    selected: &Head,
+    selected: &Revision,
     marked: &[CommitId],
     ignore_immutable: bool,
 ) -> Result<AppAction> {
@@ -882,7 +903,7 @@ pub fn ask_squash(
             "Are you sure you want to squash the marked changes into this change?",
         )
     } else {
-        let at = new_commander().get_current_head()?;
+        let at = new_commander().get_current_revision()?;
         if selected.change_id == at.change_id {
             match new_commander().get_commit_parent(&at.commit_id) {
                 Ok(parent) => (parent, "Are you sure you want to squash @ into its parent?"),
@@ -921,7 +942,7 @@ pub fn ask_squash(
 
 /// Prompt to edit `target`, displaying `subject` in the prompt,
 /// or rejecting if immutable.
-pub fn ask_edit(target: &Head, subject: String, ignore_immutable: bool) -> AppAction {
+pub fn ask_edit(target: &Revision, subject: String, ignore_immutable: bool) -> AppAction {
     if target.immutable && !ignore_immutable {
         return message(
             "Edit",
@@ -949,7 +970,7 @@ pub fn ask_edit(target: &Head, subject: String, ignore_immutable: bool) -> AppAc
 
 /// Prompt to abandon the `marked` changes (or `selected` if none are marked),
 /// rejecting if immutable.
-pub fn ask_abandon(selected: &Head, marked: Vec<CommitId>) -> AppAction {
+pub fn ask_abandon(selected: &Revision, marked: Vec<CommitId>) -> AppAction {
     if selected.immutable {
         return message(
             "Abandon",
@@ -1035,8 +1056,8 @@ pub fn ask_forget_bookmark(name: &str) -> AppAction {
     )
 }
 
-/// Prompt to place `bookmark` onto `head`.
-pub fn ask_set_bookmark(bookmark: &Bookmark, head: &Head) -> AppAction {
+/// Prompt to place `bookmark` onto `revision`.
+pub fn ask_set_bookmark(bookmark: &Bookmark, revision: &Revision) -> AppAction {
     confirm(
         "Set",
         Text::from(vec![
@@ -1044,11 +1065,11 @@ pub fn ask_set_bookmark(bookmark: &Bookmark, head: &Head) -> AppAction {
                 "Are you sure you want to move the {} bookmark?",
                 bookmark.name
             )),
-            Line::from(format!("Onto: {}", head.change_id.as_str())),
+            Line::from(format!("Onto: {}", revision.change_id.as_str())),
         ]),
         Command::SetBookmark {
             name: bookmark.name.clone(),
-            commit_id: head.commit_id.clone(),
+            commit_id: revision.commit_id.clone(),
             dialog: None,
         },
     )
@@ -1097,26 +1118,26 @@ fn rewritten(taken: Option<AppAction>) -> AppAction {
     AppAction::Multiple(actions)
 }
 
-/// Display `change` in the view, updating the log and head following
+/// Display `change` in the view, updating the log and revision following
 /// repository changes.
-fn show_change(change: Head) -> AppAction {
+fn show_change(change: Revision) -> AppAction {
     AppAction::Multiple(vec![
         AppAction::ViewLog(change.clone()),
-        AppAction::ChangeHead(change),
+        AppAction::ChangeRevision(change),
         AppAction::MarkTabsStale,
     ])
 }
 
 /// Display the working copy change in the log.
 pub fn show_working_copy() -> Result<AppAction> {
-    Ok(show_change(new_commander().get_current_head()?))
+    Ok(show_change(new_commander().get_current_revision()?))
 }
 
 /// Handles repository movement due to an undone operation, updating tabs
-/// and the working copy head.
+/// and the working copy revision.
 fn repo_moved() -> Result<AppAction> {
     Ok(AppAction::Multiple(vec![
-        AppAction::ChangeHead(new_commander().get_current_head()?),
+        AppAction::ChangeRevision(new_commander().get_current_revision()?),
         AppAction::MarkTabsStale,
     ]))
 }
@@ -1125,7 +1146,7 @@ fn repo_moved() -> Result<AppAction> {
 /// its contents.
 fn show_working_copy_files() -> Result<AppAction> {
     Ok(AppAction::Multiple(vec![
-        AppAction::ViewFiles(new_commander().get_current_head()?),
+        AppAction::ViewFiles(new_commander().get_current_revision()?),
         AppAction::MarkTabsStale,
     ]))
 }
@@ -1187,8 +1208,8 @@ mod tests {
     use crate::commander::ids::ChangeId;
     use crate::env::set_test_env;
 
-    fn head(change_id: &str, immutable: bool) -> Head {
-        Head {
+    fn revision(change_id: &str, immutable: bool) -> Revision {
+        Revision {
             change_id: ChangeId(change_id.to_owned()),
             commit_id: CommitId(format!("commit-{change_id}")),
             divergent: false,
@@ -1247,7 +1268,7 @@ mod tests {
     fn a_change_marked_as_its_own_rebase_destination_is_turned_down() {
         set_test_env();
 
-        let onto = head("abc", false);
+        let onto = revision("abc", false);
         let action = rebase(std::slice::from_ref(&onto.commit_id), &onto).expect("the question");
 
         assert!(says(action, "Cannot rebase a change onto itself"));
@@ -1257,7 +1278,7 @@ mod tests {
     fn a_rebase_leaves_its_destination_out_of_the_changes_it_moves() {
         set_test_env();
 
-        let onto = head("abc", false);
+        let onto = revision("abc", false);
         let marked = [CommitId("def".to_owned()), onto.commit_id.clone()];
         let rows = rows(rebase(&marked, &onto).expect("the popup"));
 
@@ -1268,7 +1289,7 @@ mod tests {
     fn a_change_marked_as_its_own_squash_destination_is_turned_down() {
         set_test_env();
 
-        let into = head("abc", false);
+        let into = revision("abc", false);
         let action =
             ask_squash(&into, std::slice::from_ref(&into.commit_id), false).expect("the question");
 
@@ -1279,7 +1300,7 @@ mod tests {
     fn the_marked_changes_are_the_sources_the_squash_asks_about() {
         set_test_env();
 
-        let into = head("abc", false);
+        let into = revision("abc", false);
         let action = ask_squash(&into, &[CommitId("def".to_owned())], false).expect("the question");
 
         let rows = rows(action);
@@ -1357,7 +1378,7 @@ mod tests {
         let opening = |config, diff_type| {
             ask_open_file(
                 config,
-                &head("a", false),
+                &revision("a", false),
                 "change-a",
                 &File {
                     line: "M Cargo.toml".to_owned(),
@@ -1393,7 +1414,7 @@ mod tests {
         let opening = |path: &str| {
             ask_open_file(
                 JjConfig::default(),
-                &head("a", false),
+                &revision("a", false),
                 "change-a",
                 &File {
                     line: format!("M {path}"),
@@ -1415,7 +1436,7 @@ mod tests {
         let opening = |immutable| {
             ask_open_file(
                 JjConfig::default(),
-                &head("a", immutable),
+                &revision("a", immutable),
                 "change-a",
                 &File {
                     line: "M Cargo.toml".to_owned(),
@@ -1439,7 +1460,7 @@ mod tests {
         let opening = |path: &str| {
             ask_open_file(
                 JjConfig::default(),
-                &head("a", false),
+                &revision("a", false),
                 "change-a",
                 &File {
                     line: format!("D {path}"),
@@ -1470,7 +1491,12 @@ mod tests {
         };
 
         assert!(says(
-            ask_open_file(JjConfig::default(), &head("a", false), "change-a", &file),
+            ask_open_file(
+                JjConfig::default(),
+                &revision("a", false),
+                "change-a",
+                &file
+            ),
             "names no file to open"
         ));
 
@@ -1484,7 +1510,7 @@ mod tests {
     #[test]
     fn an_immutable_change_is_refused_rather_than_asked_about() {
         assert!(says(
-            ask_edit(&head("a", true), "Change: a".to_owned(), false),
+            ask_edit(&revision("a", true), "Change: a".to_owned(), false),
             "because it is immutable"
         ));
     }
@@ -1492,14 +1518,17 @@ mod tests {
     #[test]
     fn an_immutable_change_is_asked_about_when_immutability_is_ignored() {
         assert!(says(
-            ask_edit(&head("a", true), "Change: a".to_owned(), true),
+            ask_edit(&revision("a", true), "Change: a".to_owned(), true),
             "This change is immutable"
         ));
     }
 
     #[test]
     fn abandoning_names_the_selected_change_when_none_are_marked() {
-        assert!(says(ask_abandon(&head("a", false), vec![]), "Change: a"));
+        assert!(says(
+            ask_abandon(&revision("a", false), vec![]),
+            "Change: a"
+        ));
     }
 
     #[test]
@@ -1507,7 +1536,7 @@ mod tests {
         let marked = vec![CommitId("commit-a".into()), CommitId("commit-b".into())];
 
         assert!(says(
-            ask_abandon(&head("a", false), marked),
+            ask_abandon(&revision("a", false), marked),
             "abandon 2 marked changes"
         ));
     }
@@ -1536,7 +1565,7 @@ mod tests {
         let marked = vec![CommitId("commit-a".into())];
 
         assert!(says(
-            ask_abandon(&head("a", true), marked),
+            ask_abandon(&revision("a", true), marked),
             "because it is immutable"
         ));
     }

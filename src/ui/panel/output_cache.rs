@@ -248,11 +248,11 @@ mod tests {
     use super::*;
     use crate::commander::ids::ChangeId;
     use crate::commander::ids::CommitId;
-    use crate::commander::log::Head;
+    use crate::commander::log::Revision;
     use crate::ui::panel::CommitShowKey;
 
-    fn head(change_id: &str, commit_id: &str) -> Head {
-        Head {
+    fn revision(change_id: &str, commit_id: &str) -> Revision {
+        Revision {
             change_id: ChangeId(change_id.to_owned()),
             commit_id: CommitId(commit_id.to_owned()),
             divergent: false,
@@ -267,7 +267,7 @@ mod tests {
     const NO_WIDTH: usize = 0;
 
     fn key(change_id: &str, commit_id: &str) -> CommitShowKey {
-        CommitShowKey::new(head(change_id, commit_id), DiffFormat::ColorWords)
+        CommitShowKey::new(revision(change_id, commit_id), DiffFormat::ColorWords)
     }
 
     fn request(key: &CommitShowKey, panel_width: usize) -> OutputRequest<CommitShowKey> {
@@ -295,11 +295,11 @@ mod tests {
     fn rewritten_commit_keeps_showing_its_previous_output() {
         let mut cache = OutputCache::new();
         let old = key("abc", "111");
-        cache.set_active(vec![head("abc", "111")], &DiffFormat::ColorWords);
+        cache.set_active(vec![revision("abc", "111")], &DiffFormat::ColorWords);
         insert(&mut cache, &old, "old output");
 
         let new = key("abc", "222");
-        cache.set_active(vec![head("abc", "222")], &DiffFormat::ColorWords);
+        cache.set_active(vec![revision("abc", "222")], &DiffFormat::ColorWords);
 
         assert!(!cache.is_fresh(&request(&new, PANEL_WIDTH)));
         assert_eq!(text_of(cache.get(&new)), "old output");
@@ -311,7 +311,7 @@ mod tests {
         insert(&mut cache, &key("abc", "111"), "old output");
 
         let new = key("abc", "222");
-        cache.set_active(vec![head("abc", "222")], &DiffFormat::ColorWords);
+        cache.set_active(vec![revision("abc", "222")], &DiffFormat::ColorWords);
         insert(&mut cache, &new, "new output");
 
         assert_eq!(text_of(cache.get(&new)), "new output");
@@ -320,7 +320,7 @@ mod tests {
 
     #[test]
     fn a_resize_makes_a_request_for_the_same_change_collide() {
-        let diff_tool = CommitShowKey::new(head("abc", "111"), DiffFormat::DiffTool(None));
+        let diff_tool = CommitShowKey::new(revision("abc", "111"), DiffFormat::DiffTool(None));
         let narrow = request(&diff_tool, PANEL_WIDTH);
         let wide = request(&diff_tool, PANEL_WIDTH * 2);
 
@@ -331,8 +331,8 @@ mod tests {
 
     #[test]
     fn a_request_for_another_change_does_not_collide() {
-        let key = CommitShowKey::new(head("abc", "111"), DiffFormat::DiffTool(None));
-        let other = CommitShowKey::new(head("def", "222"), DiffFormat::DiffTool(None));
+        let key = CommitShowKey::new(revision("abc", "111"), DiffFormat::DiffTool(None));
+        let other = CommitShowKey::new(revision("def", "222"), DiffFormat::DiffTool(None));
 
         assert!(
             !request(&key, PANEL_WIDTH).differs_only_in_width(&request(&other, PANEL_WIDTH * 2))
@@ -352,8 +352,8 @@ mod tests {
     #[test]
     fn output_rendered_for_another_width_is_kept() {
         let mut cache = OutputCache::new();
-        let diff_tool = CommitShowKey::new(head("abc", "111"), DiffFormat::DiffTool(None));
-        cache.set_active(vec![head("abc", "111")], &DiffFormat::DiffTool(None));
+        let diff_tool = CommitShowKey::new(revision("abc", "111"), DiffFormat::DiffTool(None));
+        cache.set_active(vec![revision("abc", "111")], &DiffFormat::DiffTool(None));
         insert_at(&mut cache, &diff_tool, PANEL_WIDTH, "narrow output");
 
         assert!(!cache.is_fresh(&request(&diff_tool, PANEL_WIDTH * 2)));
@@ -374,7 +374,7 @@ mod tests {
     fn dirty_output_is_kept_until_it_is_rebuilt() {
         let mut cache = OutputCache::new();
         let active = key("abc", "111");
-        cache.set_active(vec![head("abc", "111")], &DiffFormat::ColorWords);
+        cache.set_active(vec![revision("abc", "111")], &DiffFormat::ColorWords);
         insert(&mut cache, &active, "stale output");
 
         cache.mark_dirty();
@@ -390,7 +390,7 @@ mod tests {
         insert(&mut cache, &key("abc", "222"), "second output");
 
         let new = key("abc", "333");
-        cache.set_active(vec![head("abc", "333")], &DiffFormat::ColorWords);
+        cache.set_active(vec![revision("abc", "333")], &DiffFormat::ColorWords);
 
         assert_eq!(text_of(cache.get(&new)), "second output");
         assert_eq!(cache.documents.len(), 1);
@@ -399,13 +399,13 @@ mod tests {
     #[test]
     fn divergent_commits_of_a_change_are_both_active() {
         let mut cache = OutputCache::new();
-        let mut first_head = head("abc", "111");
-        first_head.divergent = true;
-        let mut second_head = head("abc", "222");
-        second_head.divergent = true;
-        let first = CommitShowKey::new(first_head.clone(), DiffFormat::ColorWords);
-        let second = CommitShowKey::new(second_head.clone(), DiffFormat::ColorWords);
-        let active = vec![first_head, second_head];
+        let mut first_revision = revision("abc", "111");
+        first_revision.divergent = true;
+        let mut second_revision = revision("abc", "222");
+        second_revision.divergent = true;
+        let first = CommitShowKey::new(first_revision.clone(), DiffFormat::ColorWords);
+        let second = CommitShowKey::new(second_revision.clone(), DiffFormat::ColorWords);
+        let active = vec![first_revision, second_revision];
         cache.set_active(active.clone(), &DiffFormat::ColorWords);
         insert(&mut cache, &first, "first output");
         insert(&mut cache, &second, "second output");
@@ -419,7 +419,7 @@ mod tests {
     #[test]
     fn a_divergent_commit_is_never_stood_in_for() {
         let mut cache = OutputCache::new();
-        let mut divergent = head("abc", "111");
+        let mut divergent = revision("abc", "111");
         divergent.divergent = true;
         insert(
             &mut cache,
@@ -429,7 +429,7 @@ mod tests {
 
         // Its change id names its sibling as well, so the sibling gets
         // nothing rather than the wrong commit
-        let mut sibling = head("abc", "222");
+        let mut sibling = revision("abc", "222");
         sibling.divergent = true;
         cache.set_active(vec![sibling.clone()], &DiffFormat::ColorWords);
 

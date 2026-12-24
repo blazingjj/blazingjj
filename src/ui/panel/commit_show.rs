@@ -9,7 +9,7 @@ use crate::background_tasks::TaskOutput;
 use crate::background_tasks::TaskSlot;
 use crate::commander::cancel::CancelToken;
 use crate::commander::ids::ChangeId;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::env::DiffFormat;
 
@@ -20,18 +20,18 @@ pub type CommitShowPanel = OutputPanel<CommitShowKey>;
 #[derive(PartialEq, Eq, Hash, Clone, Debug)]
 pub struct CommitShowKey {
     /// Commit id of shown change
-    id: Head,
+    id: Revision,
     /// Formatting used to render change
     format: DiffFormat,
 }
 
 impl OutputKey for CommitShowKey {
-    type Subject = Head;
+    type Subject = Revision;
     type Identity = ChangeId;
 
     const COMMAND: &'static str = "jj show";
 
-    fn new(id: Head, format: DiffFormat) -> Self {
+    fn new(id: Revision, format: DiffFormat) -> Self {
         Self { id, format }
     }
 

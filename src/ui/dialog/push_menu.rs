@@ -6,7 +6,7 @@ use ratatui::layout::Position;
 use ratatui::text::Line;
 
 use crate::app::command;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::keybinds::PushScope;
 use crate::ui::dialog::Choice;
 use crate::ui::dialog::ChoicePopup;
@@ -32,7 +32,7 @@ const SCOPES: [(PushScope, char, &str); 6] = [
 
 /// The push menu for `selected`, put where it was opened. Every entry
 /// asks for what the keybinding of its scope would.
-pub fn push_menu(anchor: Option<Position>, selected: &Head) -> ChoicePopup {
+pub fn push_menu(anchor: Option<Position>, selected: &Revision) -> ChoicePopup {
     let items = SCOPES.iter().map(|(scope, key, label)| {
         Choice::new(
             Line::raw(format!("[{key}] {label}")),
