@@ -359,12 +359,9 @@ fn ahead_of<'a, S: PartialEq>(active: &'a [S], shown: &S, count: usize) -> &'a [
 }
 
 /// Whether what is on screen is the same content as `wanted`, only
-/// produced again. Content that may stand in for nothing never is.
+/// produced again.
 fn stands_in_for<K: OutputKey>(on_screen: Option<&K>, wanted: &K) -> bool {
-    let Some(identity) = wanted.identity() else {
-        return false;
-    };
-    on_screen.and_then(K::identity) == Some(identity)
+    on_screen.is_some_and(|on_screen| on_screen.identity() == wanted.identity())
 }
 
 impl<K: OutputKey> PanelMouseInput for OutputPanel<K> {
@@ -375,7 +372,17 @@ impl<K: OutputKey> PanelMouseInput for OutputPanel<K> {
 
 #[cfg(test)]
 mod tests {
+    use std::sync::mpsc;
+
+    use ratatui::Terminal;
+    use ratatui::backend::TestBackend;
+
+    use super::super::CommitShowKey;
     use super::*;
+    use crate::commander::ids::ChangeId;
+    use crate::commander::ids::CommitId;
+    use crate::commander::log::Revision;
+    use crate::env::set_test_env;
 
     const ACTIVE: [u32; 5] = [1, 2, 3, 4, 5];
 
@@ -400,5 +407,125 @@ mod tests {
     #[test]
     fn a_document_that_is_no_longer_active_has_nothing_ahead_of_it() {
         assert!(ahead_of(&ACTIVE, &6, 2).is_empty());
+    }
+
+    fn divergent_revision(commit_id: &str) -> Revision {
+        Revision {
+            change_id: ChangeId("abc".to_owned()),
+            commit_id: CommitId(commit_id.to_owned()),
+            divergent: true,
+            immutable: false,
+            local_bookmarks: Vec::new(),
+        }
+    }
+
+    fn draw_panel<K: OutputKey>(panel: &mut OutputPanel<K>) -> Vec<String> {
+        let mut terminal = Terminal::new(TestBackend::new(40, 6)).expect("the test backend");
+        terminal
+            .draw(|f| panel.draw(f, f.area()))
+            .expect("the frame is drawn");
+
+        let buffer = terminal.backend().buffer().clone();
+        (0..buffer.area.height)
+            .map(|y| {
+                (0..buffer.area.width)
+                    .map(|x| buffer[(x, y)].symbol())
+                    .collect()
+            })
+            .collect()
+    }
+
+    fn panel_with_divergent(commit_id: &str, content: &str) -> OutputPanel<CommitShowKey> {
+        set_test_env();
+        let (sender, _receiver) = mpsc::channel();
+        let mut panel = OutputPanel::<CommitShowKey>::new(TabId::Log, BackgroundTasks::new(sender));
+        let revision = divergent_revision(commit_id);
+        let key = CommitShowKey::new(revision.clone(), panel.diff_format.clone());
+        let request = OutputRequest::new(key, 40);
+        panel.task_done(request, Ok(content.to_owned()));
+        panel.show(Some(revision), " Details ".to_owned());
+        panel
+    }
+
+    #[test]
+    fn scrolling_a_divergent_commit_survives_redraws() {
+        let content = (1..=20)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut panel = panel_with_divergent("111", &content);
+
+        let before = draw_panel(&mut panel);
+        assert!(before[1].contains("line 1"));
+
+        panel.handle_event(DetailsPanelEvent::ScrollDown);
+        panel.handle_event(DetailsPanelEvent::ScrollDown);
+
+        let after = draw_panel(&mut panel);
+        assert!(
+            after[1].contains("line 3"),
+            "expected scrolled top line to be 'line 3', got: {:?}",
+            after[1]
+        );
+    }
+
+    #[test]
+    fn toggling_diff_format_on_a_divergent_commit_keeps_scroll_position() {
+        let content = (1..=20)
+            .map(|i| format!("line {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut panel = panel_with_divergent("111", &content);
+
+        draw_panel(&mut panel);
+        panel.handle_event(DetailsPanelEvent::ScrollDown);
+        panel.handle_event(DetailsPanelEvent::ScrollDown);
+        draw_panel(&mut panel);
+
+        panel.handle_event(DetailsPanelEvent::ToggleDiffFormat);
+        let key = CommitShowKey::new(divergent_revision("111"), panel.diff_format.clone());
+        let toggled_content = (1..=20)
+            .map(|i| format!("toggled {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        panel.task_done(OutputRequest::new(key, 40), Ok(toggled_content));
+        panel.update();
+
+        let after = draw_panel(&mut panel);
+        assert!(
+            after[1].contains("toggled 3"),
+            "expected scroll position to survive diff format toggle, got: {:?}",
+            after[1]
+        );
+    }
+
+    #[test]
+    fn switching_to_a_divergent_sibling_resets_scroll_to_top() {
+        let first = (1..=20)
+            .map(|i| format!("first {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let second = (1..=20)
+            .map(|i| format!("second {i}"))
+            .collect::<Vec<_>>()
+            .join("\n");
+        let mut panel = panel_with_divergent("111", &first);
+
+        draw_panel(&mut panel);
+        panel.handle_event(DetailsPanelEvent::ScrollDown);
+        panel.handle_event(DetailsPanelEvent::ScrollDown);
+        draw_panel(&mut panel);
+
+        let sibling = divergent_revision("222");
+        let key = CommitShowKey::new(sibling.clone(), panel.diff_format.clone());
+        panel.task_done(OutputRequest::new(key, 40), Ok(second));
+        panel.show(Some(sibling), " Details ".to_owned());
+
+        let after = draw_panel(&mut panel);
+        assert!(
+            after[1].contains("second 1"),
+            "expected switching to a divergent sibling to start at top, got: {:?}",
+            after[1]
+        );
     }
 }

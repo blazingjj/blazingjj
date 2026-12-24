@@ -9,6 +9,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased] - ReleaseDate
 
+### Fixed
+
+- Divergent changes can now be scrolled in the details panel, rather than
+  jumping back to the top on every redraw
+
 ## [0.9.0] - 2026-12-17
 
 ### Breaking Changes

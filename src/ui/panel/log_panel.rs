@@ -86,7 +86,7 @@ pub enum LogPanelEvent {
     /* Notifications from LogPanel */
 
     /// Emitted when selection was changed
-    SetHead(Head),
+    SetRevision(Revision),
 }
 */
 

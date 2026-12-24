@@ -45,8 +45,8 @@ impl OutputKey for OpShowKey {
     /// An operation records what the repo went through, which nothing
     /// later alters, so the only output that stands in for it is the same
     /// operation rendered in another format.
-    fn identity(&self) -> Option<OperationId> {
-        Some(self.id.clone())
+    fn identity(&self) -> OperationId {
+        self.id.clone()
     }
 
     fn render_width(&self, panel_width: usize) -> usize {

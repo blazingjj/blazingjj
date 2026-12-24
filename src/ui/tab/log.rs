@@ -18,9 +18,9 @@ use crate::background_tasks::BackgroundTasks;
 use crate::background_tasks::TaskResult;
 use crate::background_tasks::TaskSlot;
 use crate::commander::ids::CommitId;
-use crate::commander::log::Head;
 use crate::commander::log::LOG_LINES_PER_ITEM;
 use crate::commander::log::Relative;
+use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::env::get_env;
 use crate::event::Mouse;
@@ -69,14 +69,14 @@ pub struct LogTab<'a> {
     log_revset_textarea: Option<TextArea<'a>>,
 
     /// The list of changes shown to the left
-    log_panel: LogPanel<'a, Head>,
+    log_panel: LogPanel<'a, Revision>,
 
     /// The panel showing change content to the right
-    head_panel: CommitShowPanel,
+    revision_panel: CommitShowPanel,
 
     /// The currently selected change. It is a copy of `self.log_panel.selected`,
-    /// so if these differ, we need to update `self.head`
-    head: Head,
+    /// so if these differ, we need to update `self.revision`
+    revision: Revision,
 
     pane_divider: PaneDivider,
     keybinds: LogTabKeybinds,
@@ -89,25 +89,25 @@ pub struct LogTab<'a> {
 /**
 # Supporting functions
 Normally the event handling code would call
-member functions on log_panel and head_panel, but some operations
+member functions on log_panel and revision_panel, but some operations
 are a little more complex. They get a supporting function.
 
 The main functions are:
 
-* [set_head](LogTab::set_head) - Move the selection to a particular
+* [set_revision](LogTab::set_revision) - Move the selection to a particular
   commit. Update panels.
 
 * [refresh_log_output](LogTab::refresh_log_output) - Update the log panel
   by running `jj log`, and update the details panel.
   (called by refresh)
 
-* [sync_head_output](LogTab::sync_head_output) - Make right panel show
+* [sync_revision_output](LogTab::sync_revision_output) - Make right panel show
   what left panel selected.
   (called by refresh_log_output)
 */
 impl<'a> LogTab<'a> {
     #[instrument(level = "info", name = "Initializing log tab", parent = None, skip(background_tasks))]
-    pub fn new(background_tasks: BackgroundTasks, head: Head) -> Self {
+    pub fn new(background_tasks: BackgroundTasks, revision: Revision) -> Self {
         let keybinds = LogTabKeybinds::new();
         let details_keybinds = DetailsPanelKeybinds::new();
 
@@ -119,10 +119,10 @@ impl<'a> LogTab<'a> {
 
             limit: INITIAL_LIMIT,
 
-            log_panel: LogPanel::new(head.clone(), LOG_LINES_PER_ITEM),
+            log_panel: LogPanel::new(revision.clone(), LOG_LINES_PER_ITEM),
 
-            head,
-            head_panel: CommitShowPanel::new(TabId::Log, background_tasks),
+            revision,
+            revision_panel: CommitShowPanel::new(TabId::Log, background_tasks),
 
             pane_divider,
             keybinds,
@@ -167,9 +167,9 @@ impl<'a> LogTab<'a> {
 
     /// Move the cursor, updating the details panel. The log itself is
     /// left as it was.
-    pub fn set_head(&mut self, head: Head) {
-        self.log_panel.set_selected(head);
-        self.sync_head_output();
+    pub fn set_revision(&mut self, revision: Revision) {
+        self.log_panel.set_selected(revision);
+        self.sync_revision_output();
     }
 
     /// Update the log panel and diff panel. This will also refresh
@@ -192,15 +192,15 @@ impl<'a> LogTab<'a> {
         };
 
         self.log_panel.show(log, title);
-        self.head_panel.set_active(self.log_panel.items());
-        self.sync_head_output();
+        self.revision_panel.set_active(self.log_panel.items());
+        self.sync_revision_output();
     }
 
     /// Extract selection from log panel and update change details panel
-    fn sync_head_output(&mut self) {
-        self.head = self.log_panel.selected.clone();
-        let title = format!(" Details for {} ", self.head.change_id);
-        self.head_panel.show(Some(self.head.clone()), title);
+    fn sync_revision_output(&mut self) {
+        self.revision = self.log_panel.selected.clone();
+        let title = format!(" Details for {} ", self.revision.change_id);
+        self.revision_panel.show(Some(self.revision.clone()), title);
     }
 }
 
@@ -265,7 +265,7 @@ impl<'a> LogTab<'a> {
         let menu = log_context_menu(
             get_env().jj_config.clone(),
             anchor,
-            &self.head,
+            &self.revision,
             &self.marked(),
         )?;
         self.marks_taken();
@@ -283,7 +283,7 @@ impl<'a> LogTab<'a> {
             )))))
         };
 
-        let relatives = match relation.of(&self.head.commit_id) {
+        let relatives = match relation.of(&self.revision.commit_id) {
             Ok(relatives) => relatives,
             Err(err) => return message(err.to_string()),
         };
@@ -297,12 +297,12 @@ impl<'a> LogTab<'a> {
         // first change.
         let (mut relatives, out_of_view): (Vec<_>, Vec<_>) = relatives
             .into_iter()
-            .partition(|relative| self.log_panel.shows_item(&relative.head));
+            .partition(|relative| self.log_panel.shows_item(&relative.revision));
 
         match relatives.len() {
             0 => message(format!("The log holds no {relation} of this change")),
             1 => {
-                self.set_head(relatives.remove(0).head);
+                self.set_revision(relatives.remove(0).revision);
                 Ok(None)
             }
             _ => Ok(Some(AppAction::SetPopup(Box::new(relative_select(
@@ -319,7 +319,7 @@ impl<'a> LogTab<'a> {
         match self.details_keybinds.match_event(key) {
             DetailsPanelEvent::Unbound => {}
             ev => {
-                self.head_panel.handle_event(ev);
+                self.revision_panel.handle_event(ev);
                 self.marks_taken();
                 return Ok(ComponentInputResult::Handled);
             }
@@ -349,14 +349,14 @@ impl<'a> LogTab<'a> {
         match log_tab_event {
             LogTabEvent::ToggleHeadMark => {
                 self.log_panel.toggle_item_mark();
-                self.sync_head_output();
+                self.sync_revision_output();
             }
             LogTabEvent::ClearMarks => {
                 self.clear_marks();
-                self.sync_head_output();
+                self.sync_revision_output();
             }
             LogTabEvent::Duplicate => {
-                let acts_on = ActsOn::marked_or(&self.marked(), &self.head.commit_id);
+                let acts_on = ActsOn::marked_or(&self.marked(), &self.revision.commit_id);
                 return Ok(Some(AppAction::Run(Command::Duplicate(acts_on))));
             }
 
@@ -366,36 +366,36 @@ impl<'a> LogTab<'a> {
 
             LogTabEvent::CreateNew { describe } => {
                 return Ok(Some(command::ask_new_change_from_selection(
-                    &self.head,
+                    &self.revision,
                     &self.marked(),
                     describe,
                 )));
             }
             LogTabEvent::Rebase => {
-                return Ok(Some(command::rebase(&self.marked(), &self.head)?));
+                return Ok(Some(command::rebase(&self.marked(), &self.revision)?));
             }
             LogTabEvent::Squash { ignore_immutable } => {
                 return Ok(Some(command::ask_squash(
-                    &self.head,
+                    &self.revision,
                     &self.marked(),
                     ignore_immutable,
                 )?));
             }
             LogTabEvent::EditChange { ignore_immutable } => {
                 return Ok(Some(command::ask_edit(
-                    &self.head,
-                    format!("Change: {}", self.head.change_id.as_str()),
+                    &self.revision,
+                    format!("Change: {}", self.revision.change_id.as_str()),
                     ignore_immutable,
                 )));
             }
             LogTabEvent::Abandon => {
-                return Ok(Some(command::ask_abandon(&self.head, self.marked())));
+                return Ok(Some(command::ask_abandon(&self.revision, self.marked())));
             }
             LogTabEvent::Absorb => {
-                return Ok(Some(AppAction::Run(Command::Absorb(self.head.clone()))));
+                return Ok(Some(AppAction::Run(Command::Absorb(self.revision.clone()))));
             }
             LogTabEvent::Describe => {
-                return Ok(Some(command::describe(&self.head)?));
+                return Ok(Some(command::describe(&self.revision)?));
             }
             LogTabEvent::Commit => {
                 return Ok(Some(command::commit()?));
@@ -416,32 +416,32 @@ impl<'a> LogTab<'a> {
             LogTabEvent::SetBookmark => {
                 return Ok(Some(command::set_bookmark(
                     get_env().jj_config.clone(),
-                    &self.head,
+                    &self.revision,
                 )));
             }
             LogTabEvent::OpenFiles => {
-                return Ok(Some(AppAction::ViewFiles(self.head.clone())));
+                return Ok(Some(AppAction::ViewFiles(self.revision.clone())));
             }
             LogTabEvent::OpenEvolog => {
-                return Ok(Some(AppAction::ViewEvolog(self.head.clone())));
+                return Ok(Some(AppAction::ViewEvolog(self.revision.clone())));
             }
             LogTabEvent::CopyChangeId => {
                 return Ok(Some(AppAction::Run(Command::Copy(
-                    self.head.change_id.as_string(),
+                    self.revision.change_id.as_string(),
                 ))));
             }
             LogTabEvent::CopyRev => {
                 return Ok(Some(AppAction::Run(Command::Copy(
-                    self.head.commit_id.as_str().to_owned(),
+                    self.revision.commit_id.as_str().to_owned(),
                 ))));
             }
             LogTabEvent::Push(scope) => {
-                return Ok(Some(command::push(&self.head, scope)));
+                return Ok(Some(command::push(&self.revision, scope)));
             }
             LogTabEvent::PushMenu => {
                 return Ok(Some(AppAction::SetPopup(Box::new(push_menu(
                     self.log_panel.selected_position(),
-                    &self.head,
+                    &self.revision,
                 )))));
             }
             LogTabEvent::Fetch { all_remotes } => {
@@ -469,8 +469,8 @@ impl Tab for LogTab<'_> {
         let mut commander = new_commander();
         commander.ignore_working_copy();
 
-        let latest_head = commander.get_head_latest(&self.head)?;
-        self.log_panel.set_selected(latest_head);
+        let latest_revision = commander.get_revision_latest(&self.revision)?;
+        self.log_panel.set_selected(latest_revision);
         self.refresh_log_output();
         self.stale = false;
 
@@ -482,7 +482,7 @@ impl Tab for LogTab<'_> {
     }
 
     fn config_changed(&mut self) {
-        self.head_panel.config_changed();
+        self.revision_panel.config_changed();
         self.keybinds = LogTabKeybinds::new();
         self.revset_keybinds = PopupKeybinds::text();
         self.details_keybinds = DetailsPanelKeybinds::new();
@@ -497,18 +497,18 @@ impl Tab for LogTab<'_> {
     }
 
     fn drop_caches(&mut self) {
-        self.head_panel.mark_dirty();
+        self.revision_panel.mark_dirty();
     }
 
     fn scroll_main_panel(&mut self, scroll: Scroll) -> Result<()> {
         self.log_panel
             .scroll_relative(scroll.distance(self.log_panel.visible_items()));
-        self.sync_head_output();
+        self.sync_revision_output();
         Ok(())
     }
 
     fn focus_current(&mut self) -> Result<()> {
-        self.set_head(new_commander().get_current_head()?);
+        self.set_revision(new_commander().get_current_revision()?);
         Ok(())
     }
 
@@ -518,7 +518,7 @@ impl Tab for LogTab<'_> {
 
     fn selection(&self) -> Selection {
         Selection::default()
-            .revision(&self.head, false)
+            .revision(&self.revision, false)
             .marked(&self.marked())
     }
 
@@ -533,20 +533,20 @@ impl Tab for LogTab<'_> {
 
 impl Component for LogTab<'_> {
     fn update(&mut self) -> Result<Option<AppAction>> {
-        self.head_panel.update();
+        self.revision_panel.update();
 
         Ok(None)
     }
 
     fn task_done(&mut self, result: TaskResult) -> Result<Option<AppAction>> {
         if let TaskSlot::CommitShow(_, request) = result.slot {
-            self.head_panel.task_done(request, result.output);
+            self.revision_panel.task_done(request, result.output);
         }
         Ok(None)
     }
 
     fn needs_periodic_redraw(&self) -> bool {
-        self.head_panel.needs_periodic_redraw()
+        self.revision_panel.needs_periodic_redraw()
     }
 
     fn draw(
@@ -560,7 +560,7 @@ impl Component for LogTab<'_> {
         self.log_panel.draw(f, chunks[0])?;
 
         // Draw change details
-        self.head_panel.draw(f, chunks[1]);
+        self.revision_panel.draw(f, chunks[1]);
 
         // Draw revset textarea
         {
@@ -642,14 +642,14 @@ impl Component for LogTab<'_> {
         }
         // Acting on a change with the mouse gives the marks up the way a
         // key does; the menu is handed them as it is built.
-        match route_mouse(mouse, &mut [&mut self.log_panel, &mut self.head_panel]) {
+        match route_mouse(mouse, &mut [&mut self.log_panel, &mut self.revision_panel]) {
             MouseInput::Scroll(delta) => {
                 self.log_panel.scroll_relative(delta);
                 self.marks_taken();
             }
             MouseInput::Select(index) => {
-                if let Some(head) = self.log_panel.item_at_log_line(index) {
-                    self.log_panel.set_selected_in_place(head);
+                if let Some(revision) = self.log_panel.item_at_log_line(index) {
+                    self.log_panel.set_selected_in_place(revision);
                 }
                 self.marks_taken();
             }
@@ -662,9 +662,9 @@ impl Component for LogTab<'_> {
             // The graph takes lines of its own, which name no change
             // for a menu to act on.
             MouseInput::Context(index) => {
-                if let Some(head) = self.log_panel.item_at_log_line(index) {
-                    self.log_panel.set_selected_in_place(head);
-                    self.sync_head_output();
+                if let Some(revision) = self.log_panel.item_at_log_line(index) {
+                    self.log_panel.set_selected_in_place(revision);
+                    self.sync_revision_output();
                     return Ok(self.context_menu(Some(mouse.position()))?.into());
                 }
             }
@@ -675,7 +675,7 @@ impl Component for LogTab<'_> {
             MouseInput::Handled => {}
             MouseInput::NotHandled => return Ok(ComponentInputResult::NotHandled),
         }
-        self.sync_head_output();
+        self.sync_revision_output();
         Ok(ComponentInputResult::Handled)
     }
 }
@@ -692,7 +692,7 @@ mod tests {
         set_test_env();
         let (sender, _receiver) = std::sync::mpsc::channel();
 
-        let head = Head {
+        let revision = Revision {
             change_id: ChangeId(String::new()),
             commit_id: CommitId(String::new()),
             divergent: false,
@@ -700,7 +700,7 @@ mod tests {
             local_bookmarks: Vec::new(),
         };
 
-        LogTab::new(BackgroundTasks::new(sender), head)
+        LogTab::new(BackgroundTasks::new(sender), revision)
     }
 
     #[test]

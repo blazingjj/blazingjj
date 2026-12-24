@@ -296,7 +296,7 @@ mod tests {
     use super::*;
     use crate::commander::ids::ChangeId;
     use crate::commander::ids::CommitId;
-    use crate::commander::log::Head;
+    use crate::commander::log::Revision;
 
     /// The buttons as the default bindings mark them
     const MARKED_YES: &str = "(Y)es";
@@ -310,7 +310,7 @@ mod tests {
                 Line::from("Are you sure you want to abandon this change?"),
                 Line::from("Change: abcdefgh"),
             ]),
-            AppAction::ViewLog(Head {
+            AppAction::ViewLog(Revision {
                 change_id: ChangeId("confirmed".into()),
                 commit_id: CommitId("confirmed".into()),
                 divergent: false,
@@ -345,10 +345,11 @@ mod tests {
         match result {
             ComponentInputResult::HandledAction(AppAction::ClosePopup) => Some(None),
             ComponentInputResult::HandledAction(AppAction::Multiple(actions)) => {
-                let [AppAction::ClosePopup, AppAction::ViewLog(head)] = actions.as_slice() else {
+                let [AppAction::ClosePopup, AppAction::ViewLog(revision)] = actions.as_slice()
+                else {
                     return None;
                 };
-                Some(Some(head.change_id.0.clone()))
+                Some(Some(revision.change_id.0.clone()))
             }
             _ => None,
         }
