@@ -20,7 +20,6 @@ use crate::commander::CommandError;
 use crate::commander::cancel::CancelToken;
 use crate::commander::files::Conflict;
 use crate::commander::files::File;
-use crate::commander::ids::ChangeId;
 use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::env::DiffFormat;
@@ -45,6 +44,7 @@ use crate::ui::panel::MouseInput;
 use crate::ui::panel::OutputKey;
 use crate::ui::panel::OutputPanel;
 use crate::ui::panel::OutputRequest;
+use crate::ui::panel::RevisionIdentity;
 use crate::ui::panel::copy_marked;
 use crate::ui::panel::route_mouse;
 use crate::ui::styles::panel_block;
@@ -93,7 +93,7 @@ pub struct FileDiffKey {
 
 impl OutputKey for FileDiffKey {
     type Subject = (Revision, File);
-    type Identity = (ChangeId, File);
+    type Identity = (RevisionIdentity, File);
 
     const COMMAND: &'static str = "jj diff";
 
@@ -111,8 +111,8 @@ impl OutputKey for FileDiffKey {
 
     /// A change that has been rewritten still shows the diff it had,
     /// since what the panel shows of it is the file the user selected.
-    fn identity(&self) -> Option<(ChangeId, File)> {
-        (!self.revision.divergent).then(|| (self.revision.change_id.clone(), self.file.clone()))
+    fn identity(&self) -> (RevisionIdentity, File) {
+        (RevisionIdentity::from(&self.revision), self.file.clone())
     }
 
     fn render_width(&self, panel_width: usize) -> usize {
@@ -561,6 +561,7 @@ impl Component for FilesTab {
 mod tests {
     use super::*;
     use crate::commander::files::DiffType;
+    use crate::commander::ids::ChangeId;
     use crate::commander::ids::CommitId;
     use crate::env::set_test_env;
 
@@ -643,8 +644,21 @@ mod tests {
             key
         };
 
-        assert_eq!(divergent("commit").identity(), None);
-        assert_eq!(divergent("sibling").identity(), None);
+        assert_ne!(
+            divergent("commit").identity(),
+            divergent("sibling").identity()
+        );
+    }
+
+    #[test]
+    fn a_divergent_change_stands_in_for_itself_in_another_format() {
+        let mut revision = revision("change", "commit");
+        revision.divergent = true;
+        let git = FileDiffKey::new((revision.clone(), file("a.txt")), DiffFormat::Git);
+        let color_words = FileDiffKey::new((revision, file("a.txt")), DiffFormat::ColorWords);
+
+        assert_ne!(git, color_words);
+        assert_eq!(git.identity(), color_words.identity());
     }
 
     #[test]

@@ -45,8 +45,8 @@ impl OutputKey for EvologShowKey {
     /// An entry records a version the change has had, which no later
     /// rewrite alters, so the only output that stands in for it is the
     /// same entry rendered in another format.
-    fn identity(&self) -> Option<CommitId> {
-        Some(self.commit_id.clone())
+    fn identity(&self) -> CommitId {
+        self.commit_id.clone()
     }
 
     fn render_width(&self, panel_width: usize) -> usize {

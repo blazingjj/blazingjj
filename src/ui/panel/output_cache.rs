@@ -42,10 +42,12 @@ pub trait OutputKey: Clone + Eq + Hash + Debug + Send + 'static {
     /// The format the output is rendered in.
     fn format(&self) -> &DiffFormat;
 
-    /// What this output may stand in for, if anything. A divergent change
-    /// has nothing: its change id names more than one commit, and the
-    /// output of the wrong one is not worth showing.
-    fn identity(&self) -> Option<Self::Identity>;
+    /// What this output stands in for while a newer version or another
+    /// format of the same thing is being produced. A divergent change uses
+    /// its commit id rather than its change id, since the change id names
+    /// more than one commit and the output of the wrong one is not worth
+    /// showing.
+    fn identity(&self) -> Self::Identity;
 
     /// The width the output is produced at in a panel this wide, which is
     /// no width at all for a format that does not depend on it.
@@ -176,10 +178,15 @@ impl<K: OutputKey> OutputCache<K> {
             .into_iter()
             .map(|subject| K::new(subject, format.clone()))
             .collect();
+        let needed_identities: HashSet<K::Identity> = active
+            .iter()
+            .filter(|key| !self.documents.contains_key(*key))
+            .map(OutputKey::identity)
+            .collect();
 
         // Everything else in the cache is old. Of those we keep the newest
-        // per identity, which is the one that resembles the active document
-        // it stands in for the most.
+        // per identity that still needs a stand-in, which is the one that
+        // resembles the active document it stands in for the most.
         let mut old: Vec<&OutputValue<K>> = self
             .documents
             .values()
@@ -190,11 +197,11 @@ impl<K: OutputKey> OutputCache<K> {
         self.stand_in = HashMap::new();
         let mut surplus = Vec::new();
         for value in old {
-            // A document that may stand in for nothing is of no further use
-            let Some(identity) = value.key.identity() else {
+            let identity = value.key.identity();
+            if !needed_identities.contains(&identity) {
                 surplus.push(value.key.clone());
                 continue;
-            };
+            }
             if let Some(replaced) = self.stand_in.insert(identity, value.key.clone()) {
                 surplus.push(replaced);
             }
@@ -226,7 +233,7 @@ impl<K: OutputKey> OutputCache<K> {
         if let Some(value) = self.documents.get(key) {
             return Some(value);
         }
-        self.documents.get(self.stand_in.get(&key.identity()?)?)
+        self.documents.get(self.stand_in.get(&key.identity())?)
     }
 
     /// Move the specified value into the cache as the output of its key,
@@ -234,9 +241,7 @@ impl<K: OutputKey> OutputCache<K> {
     pub fn insert_document(&mut self, mut value: OutputValue<K>) {
         value.serial = self.next_serial;
         self.next_serial += 1;
-        if let Some(identity) = value.key.identity()
-            && let Some(stand_in) = self.stand_in.remove(&identity)
-        {
+        if let Some(stand_in) = self.stand_in.remove(&value.key.identity()) {
             self.documents.remove(&stand_in);
         }
         self.documents.insert(value.key.clone(), value);
@@ -438,6 +443,30 @@ mod tests {
                 .get(&CommitShowKey::new(sibling, DiffFormat::ColorWords))
                 .is_none()
         );
+        assert!(cache.documents.is_empty());
+    }
+
+    #[test]
+    fn a_divergent_commit_stands_in_for_itself_in_another_format() {
+        let mut cache = OutputCache::new();
+        let mut divergent = revision("abc", "111");
+        divergent.divergent = true;
+        let color_words = CommitShowKey::new(divergent.clone(), DiffFormat::ColorWords);
+        insert(&mut cache, &color_words, "color words output");
+
+        let git = CommitShowKey::new(divergent.clone(), DiffFormat::Git);
+        cache.set_active(vec![divergent], &DiffFormat::Git);
+
+        assert_eq!(text_of(cache.get(&git)), "color words output");
+    }
+
+    #[test]
+    fn an_inactive_change_is_dropped_from_the_cache() {
+        let mut cache = OutputCache::new();
+        insert(&mut cache, &key("abc", "111"), "dropped output");
+
+        cache.set_active(vec![revision("def", "222")], &DiffFormat::ColorWords);
+
         assert!(cache.documents.is_empty());
     }
 }
