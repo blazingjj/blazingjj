@@ -19,7 +19,7 @@ use std::fmt;
 
 use crate::commander::ids::CommitId;
 use crate::commander::ids::OperationId;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::revset::Revset;
 
 /// The revision identifier used when referring to the revision outside
@@ -27,11 +27,11 @@ use crate::commander::revset::Revset;
 /// as it currently stands. If the revision is pinned or divergent, its
 /// commit ID is used instead, since that specific commit cannot be
 /// identified by its change ID alone.
-pub fn shown_revision(head: &Head, pinned: bool) -> &str {
-    if pinned || head.divergent {
-        head.commit_id.as_str()
+pub fn shown_revision(revision: &Revision, pinned: bool) -> &str {
+    if pinned || revision.divergent {
+        revision.commit_id.as_str()
     } else {
-        head.change_id.as_str()
+        revision.change_id.as_str()
     }
 }
 
@@ -130,12 +130,12 @@ pub struct Selection {
 }
 
 impl Selection {
-    /// The selection with the revision `head` is on, named as
+    /// The selection with the revision `revision` is on, named as
     /// [shown_revision] names it, and the bookmark on it where a single
     /// one tells which bookmark a command means.
-    pub fn revision(mut self, head: &Head, pinned: bool) -> Self {
-        self.revision = Some(shown_revision(head, pinned).to_owned());
-        if let [bookmark] = head.local_bookmarks.as_slice() {
+    pub fn revision(mut self, revision: &Revision, pinned: bool) -> Self {
+        self.revision = Some(shown_revision(revision, pinned).to_owned());
+        if let [bookmark] = revision.local_bookmarks.as_slice() {
             self.revision_bookmark = Some(bookmark.clone());
         }
         self
@@ -288,8 +288,8 @@ mod tests {
     use super::*;
     use crate::commander::ids::ChangeId;
 
-    fn head(change_id: &str, commit_id: &str, divergent: bool) -> Head {
-        Head {
+    fn revision(change_id: &str, commit_id: &str, divergent: bool) -> Revision {
+        Revision {
             change_id: ChangeId(change_id.to_owned()),
             commit_id: CommitId(commit_id.to_owned()),
             divergent,
@@ -303,16 +303,16 @@ mod tests {
         let marked: Vec<CommitId> = marked.iter().map(|id| CommitId((*id).to_owned())).collect();
 
         Selection::default()
-            .revision(&head("change", "commit", false), false)
+            .revision(&revision("change", "commit", false), false)
             .marked(&marked)
     }
 
     /// The selection of a log on a change with `bookmarks` on it
     fn bookmarked(bookmarks: &[&str]) -> Selection {
-        let mut head = head("change", "commit", false);
-        head.local_bookmarks = bookmarks.iter().map(|name| (*name).to_owned()).collect();
+        let mut revision = revision("change", "commit", false);
+        revision.local_bookmarks = bookmarks.iter().map(|name| (*name).to_owned()).collect();
 
-        Selection::default().revision(&head, false)
+        Selection::default().revision(&revision, false)
     }
 
     /// What `command` reads as against `selection`, as one line
@@ -345,7 +345,7 @@ mod tests {
     #[test]
     fn the_selection_is_what_the_tab_is_about() {
         let files = Selection::default()
-            .revision(&head("change", "commit", false), false)
+            .revision(&revision("change", "commit", false), false)
             .file("src/main.rs");
         assert_eq!(
             substituted(&files, &["$selected", "$revision"]),
@@ -353,7 +353,7 @@ mod tests {
         );
 
         let bookmarks = Selection::default()
-            .revision(&head("change", "commit", false), false)
+            .revision(&revision("change", "commit", false), false)
             .bookmark("main");
         assert_eq!(
             substituted(&bookmarks, &["$selected"]),
@@ -402,13 +402,13 @@ mod tests {
     /// it, as it is everywhere else the app names one outside itself.
     #[test]
     fn a_revision_not_shown_as_the_change_stands_is_named_by_its_commit() {
-        let pinned = Selection::default().revision(&head("change", "commit", false), true);
+        let pinned = Selection::default().revision(&revision("change", "commit", false), true);
         assert_eq!(
             substituted(&pinned, &["$revision"]),
             Ok("commit".to_owned())
         );
 
-        let divergent = Selection::default().revision(&head("change", "commit", true), false);
+        let divergent = Selection::default().revision(&revision("change", "commit", true), false);
         assert_eq!(
             substituted(&divergent, &["$revision"]),
             Ok("commit".to_owned())

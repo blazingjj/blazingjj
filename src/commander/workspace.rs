@@ -12,8 +12,8 @@ use tracing::instrument;
 
 use crate::commander::CommandError;
 use crate::commander::Commander;
-use crate::commander::log::Head;
-use crate::commander::log::head_template;
+use crate::commander::log::Revision;
+use crate::commander::log::revision_template;
 
 /// A workspace as [workspace_template] describes it. The field names are
 /// the ones the template writes.
@@ -27,7 +27,7 @@ pub struct Workspace {
     /// that being where we are running.
     pub root: Option<String>,
     /// The working-copy commit of the workspace
-    pub target: Head,
+    pub target: Revision,
     /// Whether this is the workspace the app is running in, which is the
     /// one every command of ours goes to.
     #[serde(skip)]
@@ -50,7 +50,7 @@ struct WorkspaceRecord {
 /// `escape_json()` keeps a name or path that needs quoting from ending
 /// the object early, or the line.
 fn workspace_template() -> String {
-    let target = head_template("self.target()");
+    let target = revision_template("self.target()");
 
     format!(
         r#"
@@ -151,7 +151,7 @@ mod tests {
         // The working-copy commit of a new repo is the one it starts on.
         assert_eq!(
             current.target,
-            test_repo.commander.get_current_head()?,
+            test_repo.commander.get_current_revision()?,
             "the workspace holds a change other than the one it is on"
         );
 

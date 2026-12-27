@@ -20,8 +20,7 @@ use crate::commander::CommandError;
 use crate::commander::cancel::CancelToken;
 use crate::commander::files::Conflict;
 use crate::commander::files::File;
-use crate::commander::ids::ChangeId;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::env::DiffFormat;
 use crate::env::get_env;
@@ -45,6 +44,7 @@ use crate::ui::panel::MouseInput;
 use crate::ui::panel::OutputKey;
 use crate::ui::panel::OutputPanel;
 use crate::ui::panel::OutputRequest;
+use crate::ui::panel::RevisionIdentity;
 use crate::ui::panel::copy_marked;
 use crate::ui::panel::route_mouse;
 use crate::ui::styles::panel_block;
@@ -55,10 +55,10 @@ use crate::ui::utils::error_text;
 
 /// Files tab. Shows files in selected change in main panel and selected file diff in details panel
 pub struct FilesTab {
-    head: Head,
-    is_current_head: bool,
+    revision: Revision,
+    is_current_revision: bool,
 
-    /// Whether `head` stays on its commit as the change it belongs to is
+    /// Whether `revision` stays on its commit as the change it belongs to is
     /// rewritten, rather than moving to the newest version of it
     pinned: bool,
 
@@ -84,7 +84,7 @@ type FileDiffPanel = OutputPanel<FileDiffKey>;
 #[derive(Clone, Debug, PartialEq, Eq, Hash)]
 pub struct FileDiffKey {
     /// Change the file is diffed in
-    head: Head,
+    revision: Revision,
     /// File to diff
     file: File,
     /// Formatting used to render the diff
@@ -92,13 +92,17 @@ pub struct FileDiffKey {
 }
 
 impl OutputKey for FileDiffKey {
-    type Subject = (Head, File);
-    type Identity = (ChangeId, File);
+    type Subject = (Revision, File);
+    type Identity = (RevisionIdentity, File);
 
     const COMMAND: &'static str = "jj diff";
 
-    fn new((head, file): (Head, File), format: DiffFormat) -> Self {
-        Self { head, file, format }
+    fn new((revision, file): (Revision, File), format: DiffFormat) -> Self {
+        Self {
+            revision,
+            file,
+            format,
+        }
     }
 
     fn format(&self) -> &DiffFormat {
@@ -107,8 +111,8 @@ impl OutputKey for FileDiffKey {
 
     /// A change that has been rewritten still shows the diff it had,
     /// since what the panel shows of it is the file the user selected.
-    fn identity(&self) -> Option<(ChangeId, File)> {
-        (!self.head.divergent).then(|| (self.head.change_id.clone(), self.file.clone()))
+    fn identity(&self) -> (RevisionIdentity, File) {
+        (RevisionIdentity::from(&self.revision), self.file.clone())
     }
 
     fn render_width(&self, panel_width: usize) -> usize {
@@ -120,7 +124,8 @@ impl OutputKey for FileDiffKey {
         commander.limit_width(width);
         // A file listed without a path has no diff, which is an empty
         // document rather than a failure.
-        let Some(command) = commander.build_file_diff(&self.head, &self.file, &self.format, true)
+        let Some(command) =
+            commander.build_file_diff(&self.revision, &self.file, &self.format, true)
         else {
             return Ok(String::new());
         };
@@ -148,16 +153,16 @@ fn get_current_file_index(
 }
 
 impl FilesTab {
-    /// A stale tab at `current_head`, holding no files yet.
+    /// A stale tab at `current_revision`, holding no files yet.
     #[instrument(level = "info", name = "Initializing files tab", parent = None, skip(background_tasks))]
-    pub fn new(current_head: &Head, background_tasks: BackgroundTasks) -> Self {
+    pub fn new(current_revision: &Revision, background_tasks: BackgroundTasks) -> Self {
         let pane_divider = PaneDivider::default();
         let keybinds = FilesTabKeybinds::new();
         let details_keybinds = DetailsPanelKeybinds::new();
 
         Self {
-            head: current_head.clone(),
-            is_current_head: true,
+            revision: current_revision.clone(),
+            is_current_revision: true,
             pinned: false,
 
             files_output: Ok(Vec::new()),
@@ -177,22 +182,22 @@ impl FilesTab {
         }
     }
 
-    /// Show the files of `head`, following the change it belongs to as it
+    /// Show the files of `revision`, following the change it belongs to as it
     /// is rewritten.
-    pub fn set_head(&mut self, head: &Head) {
-        self.show_head(head, false);
+    pub fn set_revision(&mut self, revision: &Revision) {
+        self.show_revision(revision, false);
     }
 
     /// Show the files of one version of a change, which stays where it is
     /// however the change moves on.
-    pub fn set_version(&mut self, version: &Head) {
-        self.show_head(version, true);
+    pub fn set_version(&mut self, version: &Revision) {
+        self.show_revision(version, true);
     }
 
     /// Records what to show, leaving the tab stale so that the files are
     /// read the next time it is drawn.
-    fn show_head(&mut self, head: &Head, pinned: bool) {
-        self.head = head.clone();
+    fn show_revision(&mut self, revision: &Revision, pinned: bool) {
+        self.revision = revision.clone();
         self.pinned = pinned;
         // The selection belongs to the change we were on, so the next
         // read starts at the top of the new one.
@@ -205,8 +210,8 @@ impl FilesTab {
     }
 
     pub fn refresh_files(&mut self) -> Result<()> {
-        self.files_output = new_commander().get_files(&self.head);
-        self.conflicts_output = new_commander().get_conflicts(&self.head.commit_id)?;
+        self.files_output = new_commander().get_files(&self.revision);
+        self.conflicts_output = new_commander().get_conflicts(&self.revision.commit_id)?;
 
         if self.file.is_none() {
             self.file = self
@@ -223,7 +228,7 @@ impl FilesTab {
 
     /// Have the details panel show the diff of the selected file.
     fn show_diff(&mut self) {
-        let subject = self.file.clone().map(|file| (self.head.clone(), file));
+        let subject = self.file.clone().map(|file| (self.revision.clone(), file));
         self.diff_panel.show(subject, " Diff ".to_owned());
     }
 
@@ -233,7 +238,7 @@ impl FilesTab {
             .files_output
             .iter()
             .flatten()
-            .map(|file| (self.head.clone(), file.clone()))
+            .map(|file| (self.revision.clone(), file.clone()))
             .collect();
         self.diff_panel.set_active(subjects);
     }
@@ -254,7 +259,7 @@ impl FilesTab {
     /// the working copy, and otherwise the question of which version of
     /// it to open, the tab showing one the working copy does not have.
     fn open(&self, file: &File) -> AppAction {
-        if self.is_current_head && !self.pinned {
+        if self.is_current_revision && !self.pinned {
             return AppAction::Run(Command::OpenFile {
                 file: file.clone(),
                 at: OpenAt::WorkingCopy,
@@ -263,8 +268,8 @@ impl FilesTab {
 
         ask_open_file(
             get_env().jj_config.clone(),
-            &self.head,
-            shown_revision(&self.head, self.pinned),
+            &self.revision,
+            shown_revision(&self.revision, self.pinned),
             file,
         )
     }
@@ -307,9 +312,9 @@ impl FilesTab {
 
 impl Tab for FilesTab {
     fn refresh(&mut self) -> Result<()> {
-        self.is_current_head = self.head == new_commander().get_current_head()?;
+        self.is_current_revision = self.revision == new_commander().get_current_revision()?;
         if !self.pinned {
-            self.head = new_commander().get_head_latest(&self.head)?;
+            self.revision = new_commander().get_revision_latest(&self.revision)?;
         }
         self.refresh_files()?;
         // The change may have moved on, which the key notices. A
@@ -349,7 +354,7 @@ impl Tab for FilesTab {
     }
 
     fn focus_current(&mut self) -> Result<()> {
-        self.set_head(&new_commander().get_current_head()?);
+        self.set_revision(&new_commander().get_current_revision()?);
         Ok(())
     }
 
@@ -363,7 +368,7 @@ impl Tab for FilesTab {
     /// The tab is about the file, which is only shown at the change it
     /// belongs to, so a command run here can name either.
     fn selection(&self) -> Selection {
-        let selection = Selection::default().revision(&self.head, self.pinned);
+        let selection = Selection::default().revision(&self.revision, self.pinned);
 
         match self.file.as_ref().and_then(|file| file.path.as_deref()) {
             Some(path) => selection.file(path),
@@ -456,12 +461,16 @@ impl Component for FilesTab {
                 Err(err) => error_text("Error getting files", err)?.lines,
             };
 
-            let title_change = if self.is_current_head {
-                format!("@ ({})", self.head.change_id)
+            let title_change = if self.is_current_revision {
+                format!("@ ({})", self.revision.change_id)
             } else if self.pinned {
-                format!("{} {}", self.head.change_id, self.head.commit_id.short())
+                format!(
+                    "{} {}",
+                    self.revision.change_id,
+                    self.revision.commit_id.short()
+                )
             } else {
-                self.head.change_id.as_string()
+                self.revision.change_id.as_string()
             };
 
             if !self.conflicts_output.is_empty() {
@@ -552,11 +561,12 @@ impl Component for FilesTab {
 mod tests {
     use super::*;
     use crate::commander::files::DiffType;
+    use crate::commander::ids::ChangeId;
     use crate::commander::ids::CommitId;
     use crate::env::set_test_env;
 
-    fn head(change_id: &str, commit_id: &str) -> Head {
-        Head {
+    fn revision(change_id: &str, commit_id: &str) -> Revision {
+        Revision {
             change_id: ChangeId(change_id.to_owned()),
             commit_id: CommitId(commit_id.to_owned()),
             divergent: false,
@@ -574,7 +584,10 @@ mod tests {
     }
 
     fn key(change_id: &str, commit_id: &str, path: &str) -> FileDiffKey {
-        FileDiffKey::new((head(change_id, commit_id), file(path)), DiffFormat::Git)
+        FileDiffKey::new(
+            (revision(change_id, commit_id), file(path)),
+            DiffFormat::Git,
+        )
     }
 
     /// The change id is what an editor is given, so that it opens the
@@ -582,16 +595,16 @@ mod tests {
     /// last read it.
     #[test]
     fn a_change_is_named_by_its_change_id_while_it_is_shown_as_it_stands() {
-        let head = head("change", "commit");
+        let revision = revision("change", "commit");
 
-        assert_eq!(shown_revision(&head, false), "change");
+        assert_eq!(shown_revision(&revision, false), "change");
         assert_eq!(
-            shown_revision(&head, true),
+            shown_revision(&revision, true),
             "commit",
             "a version out of the evolog is only found by its commit id"
         );
 
-        let mut divergent = head.clone();
+        let mut divergent = revision.clone();
         divergent.divergent = true;
         assert_eq!(
             shown_revision(&divergent, false),
@@ -627,12 +640,25 @@ mod tests {
     fn a_divergent_change_never_shows_the_diff_of_a_sibling() {
         let divergent = |commit_id| {
             let mut key = key("change", commit_id, "a.txt");
-            key.head.divergent = true;
+            key.revision.divergent = true;
             key
         };
 
-        assert_eq!(divergent("commit").identity(), None);
-        assert_eq!(divergent("sibling").identity(), None);
+        assert_ne!(
+            divergent("commit").identity(),
+            divergent("sibling").identity()
+        );
+    }
+
+    #[test]
+    fn a_divergent_change_stands_in_for_itself_in_another_format() {
+        let mut revision = revision("change", "commit");
+        revision.divergent = true;
+        let git = FileDiffKey::new((revision.clone(), file("a.txt")), DiffFormat::Git);
+        let color_words = FileDiffKey::new((revision, file("a.txt")), DiffFormat::ColorWords);
+
+        assert_ne!(git, color_words);
+        assert_eq!(git.identity(), color_words.identity());
     }
 
     #[test]
@@ -640,7 +666,7 @@ mod tests {
         const PANEL_WIDTH: usize = 80;
         let git = key("change", "commit", "a.txt");
         let tool = FileDiffKey::new(
-            (head("change", "commit"), file("a.txt")),
+            (revision("change", "commit"), file("a.txt")),
             DiffFormat::DiffTool(None),
         );
 
@@ -652,7 +678,7 @@ mod tests {
         set_test_env();
         let (sender, _receiver) = std::sync::mpsc::channel();
 
-        FilesTab::new(&head("change", "commit"), BackgroundTasks::new(sender))
+        FilesTab::new(&revision("change", "commit"), BackgroundTasks::new(sender))
     }
 
     #[test]
@@ -660,9 +686,9 @@ mod tests {
         let mut tab = tab();
         tab.stale = false;
 
-        tab.set_head(&head("other", "other"));
+        tab.set_revision(&revision("other", "other"));
 
-        assert_eq!(tab.head, head("other", "other"));
+        assert_eq!(tab.revision, revision("other", "other"));
         assert!(tab.is_stale());
     }
 
@@ -671,7 +697,7 @@ mod tests {
         let mut tab = tab();
         tab.file = Some(file("a.txt"));
 
-        tab.set_head(&head("other", "other"));
+        tab.set_revision(&revision("other", "other"));
 
         assert_eq!(tab.file, None);
     }
@@ -680,10 +706,10 @@ mod tests {
     fn a_version_is_shown_as_it_stands_however_the_change_moves_on() {
         let mut tab = tab();
 
-        tab.set_version(&head("change", "old"));
+        tab.set_version(&revision("change", "old"));
         assert!(tab.pinned);
 
-        tab.set_head(&head("change", "commit"));
+        tab.set_revision(&revision("change", "commit"));
         assert!(!tab.pinned);
     }
 }

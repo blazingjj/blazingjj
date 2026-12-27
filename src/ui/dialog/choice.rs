@@ -420,12 +420,12 @@ pub(super) mod tests {
     use super::*;
     use crate::commander::ids::ChangeId;
     use crate::commander::ids::CommitId;
-    use crate::commander::log::Head;
+    use crate::commander::log::Revision;
 
     /// An action naming the choice it belongs to, so that a test can tell
     /// which one the popup raised.
     fn action(index: u8) -> AppAction {
-        AppAction::ViewLog(Head {
+        AppAction::ViewLog(Revision {
             change_id: ChangeId(index.to_string()),
             commit_id: CommitId(index.to_string()),
             divergent: false,
@@ -440,10 +440,10 @@ pub(super) mod tests {
         let ComponentInputResult::HandledAction(AppAction::Multiple(actions)) = result else {
             return None;
         };
-        let [AppAction::ClosePopup, AppAction::ViewLog(head)] = actions.as_slice() else {
+        let [AppAction::ClosePopup, AppAction::ViewLog(revision)] = actions.as_slice() else {
             return None;
         };
-        Some(head.change_id.clone())
+        Some(revision.change_id.clone())
     }
 
     /// The choice the popup raised, or None when it raised none.

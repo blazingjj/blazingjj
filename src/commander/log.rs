@@ -26,10 +26,10 @@ use crate::commander::ids::CommitId;
 use crate::commander::revset::Revset;
 use crate::env::DiffFormat;
 
-/// A change as [head_template] describes it. The field names are the ones
+/// A change as [revision_template] describes it. The field names are the ones
 /// the template writes.
 #[derive(Clone, PartialEq, Eq, Hash, Debug, Deserialize)]
-pub struct Head {
+pub struct Revision {
     pub change_id: ChangeId,
     pub commit_id: CommitId,
     pub divergent: bool,
@@ -43,7 +43,7 @@ pub struct Head {
 #[derive(Clone, PartialEq, Eq, Debug, Deserialize)]
 pub struct Relative {
     #[serde(flatten)]
-    pub head: Head,
+    pub revision: Revision,
     /// The first line of the commit's description, empty if it has none.
     pub description: String,
 }
@@ -69,7 +69,7 @@ pub trait LogItem: Clone + Eq + Hash + DeserializeOwned {
     fn mark(&self) -> Self::Mark;
 }
 
-impl LogItem for Head {
+impl LogItem for Revision {
     type Mark = CommitId;
 
     fn same_subject(&self, other: &Self) -> bool {
@@ -114,25 +114,25 @@ impl Display for RecordParseError {
     }
 }
 
-/// Template writing the [Head] of the commit the template expression
+/// Template writing the [Revision] of the commit the template expression
 /// `commit` names as a JSON object. `escape_json()` keeps a value that
 /// needs quoting from ending the object early, or the line.
 ///
 /// Naming the commit rather than taking the one in context lets a command
 /// whose `self` is something else point at the commit it holds, as
 /// `jj bookmark list` does.
-pub(super) fn head_template(commit: &str) -> String {
-    let fields = head_fields(commit);
+pub(super) fn revision_template(commit: &str) -> String {
+    let fields = revision_fields(commit);
     format!(r#"'{{' ++ {fields} ++ '}}'"#)
 }
 
-/// The fields [head_template] writes, without the braces around them, so
-/// that a template describing more than a [Head] can add its own.
+/// The fields [revision_template] writes, without the braces around them, so
+/// that a template describing more than a [Revision] can add its own.
 ///
 /// A bookmark is a revset symbol, which jj only quotes when it renders it
 /// as a template -- `stringify()` alone would hand back the bare name.
 /// Concatenating is what puts it through that rendering.
-fn head_fields(commit: &str) -> String {
+fn revision_fields(commit: &str) -> String {
     format!(
         r#"
     '"change_id":' ++ stringify({commit}.change_id()).escape_json()
@@ -145,20 +145,20 @@ fn head_fields(commit: &str) -> String {
     )
 }
 
-/// [head_template] for the commit in context, with a newline behind it so
-/// that output holding more than one head has one object per line.
-fn head_template_nl() -> String {
-    let head = head_template("self");
-    format!(r#"{head} ++ "\n""#)
+/// [revision_template] for the commit in context, with a newline behind it so
+/// that output holding more than one revision has one object per line.
+fn revision_template_nl() -> String {
+    let revision = revision_template("self");
+    format!(r#"{revision} ++ "\n""#)
 }
 
 /// The fields [Relative] holds, for the commit `commit` names, without
 /// the braces around them.
 fn relative_fields(commit: &str) -> String {
-    let head = head_fields(commit);
+    let revision = revision_fields(commit);
     format!(
         r#"
-    {head}
+    {revision}
     ++ ',"description":' ++ {commit}.description().first_line().escape_json()
 "#
     )
@@ -187,7 +187,7 @@ fn relative_template_nl() -> String {
 /// does, except that the operation always takes a line of its own. The
 /// builtin leaves it out for an entry recorded before jj tracked which
 /// operation produced one, which would make entries take a varying number
-/// of lines, and the heads read alongside them no longer line up with the
+/// of lines, and the revisions read alongside them no longer line up with the
 /// graph.
 const EVOLOG_TEMPLATE: &str = r#"
     builtin_log_compact(commit)
@@ -297,7 +297,7 @@ impl Commander {
         &self,
         revset: &Option<String>,
         limit: usize,
-    ) -> Result<LogOutput<Head>, CommandError> {
+    ) -> Result<LogOutput<Revision>, CommandError> {
         let limit = limit.to_string();
         let mut command = vec!["log", "-n", &limit];
         if let Some(revset) = revset {
@@ -308,7 +308,7 @@ impl Commander {
         self.get_graph_log(
             &command,
             "builtin_log_compact",
-            &head_template("self"),
+            &revision_template("self"),
             LOG_LINES_PER_ITEM,
         )
     }
@@ -318,11 +318,11 @@ impl Commander {
     /// of one change. Leaves the working copy alone.
     /// Maps to `jj evolog -r <commit> --ignore-working-copy`
     #[instrument(level = "trace", skip(self))]
-    pub fn get_evolog(&self, commit_id: &CommitId) -> Result<LogOutput<Head>, CommandError> {
+    pub fn get_evolog(&self, commit_id: &CommitId) -> Result<LogOutput<Revision>, CommandError> {
         self.get_graph_log(
             &["evolog", "-r", commit_id.as_str()],
             EVOLOG_TEMPLATE,
-            &head_template("commit"),
+            &revision_template("commit"),
             EVOLOG_LINES_PER_ITEM,
         )
     }
@@ -376,43 +376,46 @@ impl Commander {
         command
     }
 
-    /// Get the current head.
+    /// Get the current revision.
     /// Maps to `jj log -r @`
     #[instrument(level = "trace", skip(self))]
-    pub fn get_current_head(&self) -> Result<Head> {
+    pub fn get_current_revision(&self) -> Result<Revision> {
         parse_record(
             &self
-                .execute_jj_log_one(Revset::working_copy(), &head_template_nl())
-                .context("Failed getting current head")?
+                .execute_jj_log_one(Revset::working_copy(), &revision_template_nl())
+                .context("Failed getting current revision")?
                 .remove_end_line(),
         )
     }
 
-    /// Get the latest version of a head. Can detect evolution of divergent head.
+    /// Get the latest version of a revision. Can detect evolution of divergent revision.
     #[instrument(level = "trace", skip(self))]
-    pub fn get_head_latest(&self, head: &Head) -> Result<Head> {
-        // Get all heads which point to the same change ID
-        let latest_heads_res =
-            self.execute_jj_log(Revset::change(&head.change_id), &head_template_nl());
-        let Ok(latest_heads_res) = latest_heads_res else {
-            return self.get_head_latest(&self.get_current_head()?);
+    pub fn get_revision_latest(&self, revision: &Revision) -> Result<Revision> {
+        // Get all revisions which point to the same change ID
+        let latest_revisions_res =
+            self.execute_jj_log(Revset::change(&revision.change_id), &revision_template_nl());
+        let Ok(latest_revisions_res) = latest_revisions_res else {
+            return self.get_revision_latest(&self.get_current_revision()?);
         };
-        if latest_heads_res.is_empty() {
-            return self.get_head_latest(&self.get_current_head()?);
+        if latest_revisions_res.is_empty() {
+            return self.get_revision_latest(&self.get_current_revision()?);
         }
-        let latest_heads: Vec<Head> = latest_heads_res
+        let latest_revisions: Vec<Revision> = latest_revisions_res
             .lines()
             .map(parse_record)
-            .collect::<Result<Vec<Head>>>()?;
+            .collect::<Result<Vec<Revision>>>()?;
 
-        // If the current head exist, that means it wasn't updated
-        if let Some(head) = latest_heads.iter().find(|latest_head| latest_head == &head) {
-            return Ok(head.to_owned());
+        // If the current revision exist, that means it wasn't updated
+        if let Some(revision) = latest_revisions
+            .iter()
+            .find(|latest_revision| latest_revision == &revision)
+        {
+            return Ok(revision.to_owned());
         }
 
-        // Check obslog for each head. If the obslog contains the head's commit, it means
-        // there's a new commit for the head
-        for latest_head in latest_heads.iter() {
+        // Check obslog for each revision. If the obslog contains the revision's commit, it means
+        // there's a new commit for the revision
+        for latest_revision in latest_revisions.iter() {
             let parent_commits: Vec<ChangeId> = self
                 .jj([
                     "obslog",
@@ -420,27 +423,27 @@ impl Commander {
                     "--template",
                     r#"commit.change_id() ++ "\n""#,
                     "-r",
-                    latest_head.commit_id.as_str(),
+                    latest_revision.commit_id.as_str(),
                 ])
                 .run()
-                .context("Failed getting latest head parent commits")?
+                .context("Failed getting latest revision parent commits")?
                 .lines()
                 .map(|line| ChangeId(line.to_owned()))
                 .collect();
 
             if parent_commits
                 .iter()
-                .any(|parent_commit| parent_commit == &head.change_id)
+                .any(|parent_commit| parent_commit == &revision.change_id)
             {
-                return Ok(latest_head.to_owned());
+                return Ok(latest_revision.to_owned());
             }
         }
 
         bail!(
-            "Could not find head latest: {} {} {:?}",
-            head.change_id,
-            head.commit_id,
-            latest_heads
+            "Could not find revision latest: {} {} {:?}",
+            revision.change_id,
+            revision.commit_id,
+            latest_revisions
         );
     }
 
@@ -470,11 +473,11 @@ impl Commander {
 
     /// Get a commit's first parent.
     #[instrument(level = "trace", skip(self))]
-    pub fn get_commit_parent(&self, commit_id: &CommitId) -> Result<Head> {
+    pub fn get_commit_parent(&self, commit_id: &CommitId) -> Result<Revision> {
         self.get_commit_parents(commit_id)?
             .into_iter()
             .next()
-            .map(|parent| parent.head)
+            .map(|parent| parent.revision)
             .with_context(|| format!("Commit has no parent: {commit_id}"))
     }
 
@@ -499,14 +502,14 @@ mod tests {
     use crate::commander::cancel::CancelToken;
     use crate::commander::tests::TestRepo;
 
-    fn head(
+    fn revision(
         change_id: &str,
         commit_id: &str,
         divergent: bool,
         immutable: bool,
         bookmarks: &[&str],
-    ) -> Head {
-        Head {
+    ) -> Revision {
+        Revision {
             change_id: ChangeId(change_id.to_owned()),
             commit_id: CommitId(commit_id.to_owned()),
             divergent,
@@ -518,10 +521,10 @@ mod tests {
     #[test]
     fn parse_record_reads_a_record_of_its_own() -> Result<()> {
         assert_eq!(
-            parse_record::<Head>(
+            parse_record::<Revision>(
                 r#"{"change_id":"kxq","commit_id":"1f2e","divergent":false,"immutable":true,"local_bookmarks":["main"]}"#
             )?,
-            head("kxq", "1f2e", false, true, &["main"])
+            revision("kxq", "1f2e", false, true, &["main"])
         );
 
         Ok(())
@@ -530,25 +533,25 @@ mod tests {
     #[test]
     fn parse_record_reads_a_record_behind_the_graph() -> Result<()> {
         assert_eq!(
-            parse_record::<Head>(
+            parse_record::<Revision>(
                 r#"│ ├─╮  {"change_id":"kxq","commit_id":"1f2e","divergent":true,"immutable":false,"local_bookmarks":[]}"#
             )?,
-            head("kxq", "1f2e", true, false, &[])
+            revision("kxq", "1f2e", true, false, &[])
         );
 
         Ok(())
     }
 
     #[test]
-    fn a_graph_line_without_a_record_has_no_head() {
-        assert!(parse_record::<Head>("│ ├─╯").is_err());
-        assert!(parse_record::<Head>("~  (elided revisions)").is_err());
-        assert!(parse_record::<Head>("").is_err());
+    fn a_graph_line_without_a_record_has_no_revision() {
+        assert!(parse_record::<Revision>("│ ├─╯").is_err());
+        assert!(parse_record::<Revision>("~  (elided revisions)").is_err());
+        assert!(parse_record::<Revision>("").is_err());
     }
 
     #[test]
-    fn a_record_missing_a_field_is_no_head() {
-        assert!(parse_record::<Head>(r#"{"change_id":"kxq","commit_id":"1f2e"}"#).is_err());
+    fn a_record_missing_a_field_is_no_revision() {
+        assert!(parse_record::<Revision>(r#"{"change_id":"kxq","commit_id":"1f2e"}"#).is_err());
     }
 
     #[test]
@@ -585,15 +588,15 @@ mod tests {
         Ok(())
     }
 
-    /// A head carries the bookmarks standing on it, and a name jj only
+    /// A revision carries the bookmarks standing on it, and a name jj only
     /// takes quoted is quoted, so that it can go to a command as it is.
     #[test]
-    fn a_head_holds_the_local_bookmarks_on_the_change() -> Result<()> {
+    fn a_revision_holds_the_local_bookmarks_on_the_change() -> Result<()> {
         let test_repo = TestRepo::new()?;
         let commander = &test_repo.commander;
 
         assert_eq!(
-            commander.get_current_head()?.local_bookmarks,
+            commander.get_current_revision()?.local_bookmarks,
             [] as [&str; 0]
         );
 
@@ -603,7 +606,7 @@ mod tests {
             .run_void()?;
 
         assert_eq!(
-            commander.get_current_head()?.local_bookmarks,
+            commander.get_current_revision()?.local_bookmarks,
             ["here", r#""needs quoting""#]
         );
 
@@ -616,10 +619,10 @@ mod tests {
 
         fs::write(test_repo.directory.path().join("README"), b"AAA")?;
 
-        let head = test_repo.commander.get_current_head()?;
+        let revision = test_repo.commander.get_current_revision()?;
         let show = test_repo
             .commander
-            .build_jj_commit_show(&head.commit_id, &DiffFormat::ColorWords, false)
+            .build_jj_commit_show(&revision.commit_id, &DiffFormat::ColorWords, false)
             .run_cancellable(&CancelToken::new())?
             .remove_end_line();
 
@@ -640,18 +643,18 @@ mod tests {
 
         fs::write(test_repo.directory.path().join("README"), b"AAA")?;
         test_repo.commander.jj(["describe", "-m", "first"]).run()?;
-        let head = test_repo.commander.get_current_head()?;
+        let revision = test_repo.commander.get_current_revision()?;
 
-        let evolog = test_repo.commander.get_evolog(&head.commit_id)?;
+        let evolog = test_repo.commander.get_evolog(&revision.commit_id)?;
 
         // Every entry is a version of the change, the newest first
-        assert_eq!(evolog.items.first(), Some(&head));
+        assert_eq!(evolog.items.first(), Some(&revision));
         assert!(evolog.items.len() > 1);
         assert!(
             evolog
                 .items
                 .iter()
-                .all(|entry| entry.change_id == head.change_id)
+                .all(|entry| entry.change_id == revision.change_id)
         );
 
         // The items line up with the graph they were read alongside
@@ -676,19 +679,19 @@ mod tests {
             .commander
             .jj(["squash", "-u", "--into", "@-"])
             .run()?;
-        let working_copy = test_repo.commander.get_current_head()?;
-        let head = test_repo
+        let working_copy = test_repo.commander.get_current_revision()?;
+        let revision = test_repo
             .commander
             .get_commit_parent(&working_copy.commit_id)?;
 
-        let evolog = test_repo.commander.get_evolog(&head.commit_id)?;
+        let evolog = test_repo.commander.get_evolog(&revision.commit_id)?;
 
         // The versions of the change squashed in are entries of their own
         assert!(
             evolog
                 .items
                 .iter()
-                .any(|entry| entry.change_id != head.change_id)
+                .any(|entry| entry.change_id != revision.change_id)
         );
 
         assert_eq!(evolog.graph.lines().count(), evolog.graph_items.len());
@@ -702,17 +705,17 @@ mod tests {
         let test_repo = TestRepo::new()?;
 
         fs::write(test_repo.directory.path().join("README"), b"AAA")?;
-        let head = test_repo.commander.get_current_head()?;
-        let evolog = test_repo.commander.get_evolog(&head.commit_id)?;
+        let revision = test_repo.commander.get_current_revision()?;
+        let evolog = test_repo.commander.get_evolog(&revision.commit_id)?;
 
         let entry = test_repo
             .commander
-            .build_jj_evolog_entry(&head.commit_id, &DiffFormat::Git, false)
+            .build_jj_evolog_entry(&revision.commit_id, &DiffFormat::Git, false)
             .run_cancellable(&CancelToken::new())?;
 
         // The entry says what the rewrite that produced this version
         // changed, and nothing of the versions before it
-        assert!(entry.contains(head.commit_id.short()));
+        assert!(entry.contains(revision.commit_id.short()));
         assert!(entry.contains("+AAA"));
         assert!(!entry.contains(evolog.items[1].commit_id.short()));
 
@@ -723,11 +726,11 @@ mod tests {
     fn get_commit_parent() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let head = test_repo.commander.get_current_head()?;
+        let revision = test_repo.commander.get_current_revision()?;
 
         assert_eq!(
-            test_repo.commander.get_commit_parent(&head.commit_id)?,
-            Head {
+            test_repo.commander.get_commit_parent(&revision.commit_id)?,
+            Revision {
                 commit_id: CommitId("0000000000000000000000000000000000000000".to_owned()),
                 change_id: ChangeId("zzzzzzzzzzzzzzzzzzzzzzzzzzzzzzzz".to_owned()),
                 divergent: false,
@@ -744,29 +747,29 @@ mod tests {
         let test_repo = TestRepo::new()?;
 
         test_repo.commander.jj(["describe", "-m", "left"]).run()?;
-        let left = test_repo.commander.get_current_head()?;
+        let left = test_repo.commander.get_current_revision()?;
 
         test_repo
             .commander
             .jj(["new", "root()", "-m", "right"])
             .run()?;
-        let right = test_repo.commander.get_current_head()?;
+        let right = test_repo.commander.get_current_revision()?;
 
         test_repo
             .commander
             .jj(["new", left.commit_id.as_str(), right.commit_id.as_str()])
             .run()?;
-        let merge = test_repo.commander.get_current_head()?;
+        let merge = test_repo.commander.get_current_revision()?;
 
         assert_eq!(
             test_repo.commander.get_commit_parents(&merge.commit_id)?,
             vec![
                 Relative {
-                    head: left,
+                    revision: left,
                     description: "left".to_owned()
                 },
                 Relative {
-                    head: right,
+                    revision: right,
                     description: "right".to_owned()
                 },
             ]
@@ -780,26 +783,29 @@ mod tests {
         let test_repo = TestRepo::new()?;
 
         test_repo.commander.jj(["describe", "-m", "base"]).run()?;
-        let base = test_repo.commander.get_current_head()?;
+        let base = test_repo.commander.get_current_revision()?;
 
         test_repo
             .commander
             .jj(["new", base.commit_id.as_str(), "-m", "first"])
             .run()?;
-        let first = test_repo.commander.get_current_head()?;
+        let first = test_repo.commander.get_current_revision()?;
 
         test_repo
             .commander
             .jj(["new", base.commit_id.as_str(), "-m", "second"])
             .run()?;
-        let second = test_repo.commander.get_current_head()?;
+        let second = test_repo.commander.get_current_revision()?;
 
         let children = test_repo.commander.get_commit_children(&base.commit_id)?;
 
         assert_eq!(
             children
                 .iter()
-                .map(|child| (child.head.commit_id.as_str(), child.description.as_str()))
+                .map(|child| (
+                    child.revision.commit_id.as_str(),
+                    child.description.as_str()
+                ))
                 .sorted()
                 .collect::<Vec<_>>(),
             [
@@ -824,8 +830,8 @@ mod tests {
     fn the_root_commit_has_no_parent() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let head = test_repo.commander.get_current_head()?;
-        let root = test_repo.commander.get_commit_parent(&head.commit_id)?;
+        let revision = test_repo.commander.get_current_revision()?;
+        let root = test_repo.commander.get_commit_parent(&revision.commit_id)?;
 
         assert!(
             test_repo
@@ -844,18 +850,21 @@ mod tests {
     }
 
     #[test]
-    fn get_head_latest() -> Result<()> {
+    fn get_revision_latest() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let old_head = test_repo.commander.get_current_head()?;
+        let old_revision = test_repo.commander.get_current_revision()?;
 
         fs::write(test_repo.directory.path().join("README"), b"AAA")?;
 
-        let new_head = test_repo.commander.get_current_head()?;
+        let new_revision = test_repo.commander.get_current_revision()?;
 
-        assert_ne!(old_head, new_head);
+        assert_ne!(old_revision, new_revision);
 
-        assert_eq!(new_head, test_repo.commander.get_head_latest(&old_head)?);
+        assert_eq!(
+            new_revision,
+            test_repo.commander.get_revision_latest(&old_revision)?
+        );
 
         Ok(())
     }

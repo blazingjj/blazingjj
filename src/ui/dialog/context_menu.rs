@@ -13,7 +13,7 @@ use crate::app::command::Command;
 use crate::commander::bookmarks::Bookmark;
 use crate::commander::files::File;
 use crate::commander::ids::CommitId;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::commander::operation::Operation;
 use crate::env::JjConfig;
@@ -28,10 +28,10 @@ use crate::ui::dialog::push_menu;
 pub fn log_context_menu(
     config: JjConfig,
     anchor: Option<Position>,
-    selected: &Head,
+    selected: &Revision,
     marked: &[CommitId],
 ) -> Result<ChoicePopup> {
-    let at = new_commander().get_current_head()?;
+    let at = new_commander().get_current_revision()?;
     let selected_is_at = selected.change_id == at.change_id;
     // A change marked as the one being acted on is left out of what acts
     // on it, so marking it alone leaves an operation nothing to do.
@@ -153,7 +153,11 @@ pub fn files_context_menu(anchor: Option<Position>, file: &File, open: AppAction
 }
 
 /// The context menu for `version` of `change`.
-pub fn evolog_context_menu(anchor: Option<Position>, version: &Head, change: &Head) -> ChoicePopup {
+pub fn evolog_context_menu(
+    anchor: Option<Position>,
+    version: &Revision,
+    change: &Revision,
+) -> ChoicePopup {
     let items = vec![
         (
             Line::raw("&Show files"),
@@ -198,13 +202,13 @@ pub fn op_log_context_menu(anchor: Option<Position>, operation: &Operation) -> C
 /// only applies to the bookmarks on a remote.
 pub fn bookmarks_context_menu(
     anchor: Option<Position>,
-    selected: Option<(&Bookmark, &Head)>,
+    selected: Option<(&Bookmark, &Revision)>,
 ) -> ChoicePopup {
     let mut items = vec![(
         Line::raw("&Create bookmark"),
         AppAction::SetPopup(Box::new(BookmarkNamePopup::new_create())),
     )];
-    if let Some((bookmark, head)) = selected {
+    if let Some((bookmark, revision)) = selected {
         items.extend([
             (
                 Line::raw("&Rename"),
@@ -236,17 +240,20 @@ pub fn bookmarks_context_menu(
         items.extend([
             (
                 Line::raw("&Edit the change"),
-                command::ask_edit(head, format!("Bookmark: {bookmark}"), false),
+                command::ask_edit(revision, format!("Bookmark: {bookmark}"), false),
             ),
             (
                 Line::raw("&New change"),
-                command::ask_new_change_from_bookmark(bookmark, head, false),
+                command::ask_new_change_from_bookmark(bookmark, revision, false),
             ),
             (
                 Line::raw("New change & &describe"),
-                command::ask_new_change_from_bookmark(bookmark, head, true),
+                command::ask_new_change_from_bookmark(bookmark, revision, true),
             ),
-            (Line::raw("&View in log"), AppAction::ViewLog(head.clone())),
+            (
+                Line::raw("&View in log"),
+                AppAction::ViewLog(revision.clone()),
+            ),
         ]);
     }
 

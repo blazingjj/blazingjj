@@ -20,7 +20,13 @@ fn relative_line(relative: &Relative, dimmed: bool) -> Line<'static> {
         (Role::ChangeId.style(), Role::Default.style())
     };
 
-    let change_id: String = relative.head.change_id.as_str().chars().take(8).collect();
+    let change_id: String = relative
+        .revision
+        .change_id
+        .as_str()
+        .chars()
+        .take(8)
+        .collect();
     let description = if relative.description.is_empty() {
         Span::styled(" (no description)", dim)
     } else {
@@ -41,7 +47,7 @@ pub fn relative_select(
     let items = relatives.iter().map(|relative| {
         (
             relative_line(relative, false),
-            AppAction::ViewLog(relative.head.clone()),
+            AppAction::ViewLog(relative.revision.clone()),
         )
     });
     let popup = ChoicePopup::new(None, title, items);
@@ -77,7 +83,7 @@ mod tests {
     use super::*;
     use crate::commander::ids::ChangeId;
     use crate::commander::ids::CommitId;
-    use crate::commander::log::Head;
+    use crate::commander::log::Revision;
     use crate::ui::Component;
     use crate::ui::ComponentInputResult;
     use crate::ui::dialog::choice::tests::picked;
@@ -85,7 +91,7 @@ mod tests {
     fn relatives(range: std::ops::Range<usize>) -> Vec<Relative> {
         range
             .map(|i| Relative {
-                head: Head {
+                revision: Revision {
                     change_id: ChangeId(format!("change{i}")),
                     commit_id: CommitId(format!("commit{i}")),
                     divergent: false,

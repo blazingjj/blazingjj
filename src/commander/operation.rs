@@ -335,13 +335,13 @@ mod tests {
     /// What the working copy commit and the one before it say of
     /// themselves.
     fn descriptions(test_repo: &TestRepo) -> Result<(String, String)> {
-        let head = test_repo.commander.get_current_head()?;
-        let parent = test_repo.commander.get_commit_parent(&head.commit_id)?;
+        let revision = test_repo.commander.get_current_revision()?;
+        let parent = test_repo.commander.get_commit_parent(&revision.commit_id)?;
 
         Ok((
             test_repo
                 .commander
-                .get_commit_description(&head.commit_id)?,
+                .get_commit_description(&revision.commit_id)?,
             test_repo
                 .commander
                 .get_commit_description(&parent.commit_id)?,

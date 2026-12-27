@@ -14,7 +14,7 @@ use ratatui::layout::Rect;
 use crate::app::TabId;
 use crate::app::command::Command;
 use crate::background_tasks::TaskResult;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::program::Program;
 use crate::event::Mouse;
 use crate::keybinds::Binding;
@@ -22,12 +22,12 @@ use crate::selection::Selection;
 
 /// Action commmands from component to application
 pub enum AppAction {
-    ViewFiles(Head),
+    ViewFiles(Revision),
     /// Show the files of one version of a change, as opposed to those of
     /// the change as it stands.
-    ViewVersionFiles(Head),
-    ViewEvolog(Head),
-    ViewLog(Head),
+    ViewVersionFiles(Revision),
+    ViewEvolog(Revision),
+    ViewLog(Revision),
     /// Show the working copy change in the log, as found when this is
     /// handled.
     ViewWorkingCopy,
@@ -36,7 +36,7 @@ pub enum AppAction {
     ViewBookmark(String),
     /// Show this tab, as it stands.
     ViewTab(TabId),
-    ChangeHead(Head),
+    ChangeRevision(Revision),
     /// Put this popup up, in place of whatever is up now.
     SetPopup(Box<dyn Component>),
     /// Take the popup down. Whatever it was there to collect is asked

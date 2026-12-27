@@ -19,7 +19,7 @@ use ratatui_textarea::CursorMove;
 use ratatui_textarea::TextArea;
 
 use crate::app::command::Command;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::env::DescribeMode;
 use crate::env::get_env;
@@ -43,22 +43,24 @@ pub enum DescribeFor {
     Commit,
 }
 
-/// Put the user in front of an editor for `head`'s description, in whichever
+/// Put the user in front of an editor for `revision`'s description, in whichever
 /// way `blazingjj.describe-mode` asks for. `seed` gives the text the in-app
 /// editor starts out with, and is only asked for when that is the editor in
 /// use.
 pub fn describe_action(
-    head: &Head,
+    revision: &Revision,
     purpose: DescribeFor,
     seed: impl FnOnce() -> Result<Vec<String>>,
 ) -> Result<AppAction> {
     Ok(match get_env().jj_config.describe_mode() {
-        DescribeMode::Popup => {
-            AppAction::SetPopup(Box::new(DescribePopup::new(head.clone(), purpose, seed()?)))
-        }
+        DescribeMode::Popup => AppAction::SetPopup(Box::new(DescribePopup::new(
+            revision.clone(),
+            purpose,
+            seed()?,
+        ))),
         DescribeMode::Jj => {
             let (args, on_success) = match purpose {
-                DescribeFor::Describe => (vec!["describe", head.commit_id.as_str()], vec![]),
+                DescribeFor::Describe => (vec!["describe", revision.commit_id.as_str()], vec![]),
                 DescribeFor::Commit => (vec!["commit"], vec![AppAction::ViewWorkingCopy]),
             };
             AppAction::RunInteractive(Interactive {
@@ -71,7 +73,7 @@ pub fn describe_action(
 }
 
 pub struct DescribePopup<'a> {
-    head: Head,
+    revision: Revision,
     purpose: DescribeFor,
     textarea: TextArea<'a>,
     error: Option<String>,
@@ -79,11 +81,11 @@ pub struct DescribePopup<'a> {
 }
 
 impl DescribePopup<'_> {
-    fn new(head: Head, purpose: DescribeFor, lines: Vec<String>) -> DescribePopup<'static> {
+    fn new(revision: Revision, purpose: DescribeFor, lines: Vec<String>) -> DescribePopup<'static> {
         let mut textarea = TextArea::new(lines);
         textarea.move_cursor(CursorMove::End);
         DescribePopup {
-            head,
+            revision,
             purpose,
             textarea,
             error: None,
@@ -94,7 +96,7 @@ impl DescribePopup<'_> {
     /// The editor again with the description that was refused and what
     /// was said about it, so that it is not lost to a failed describe.
     pub fn refused(
-        head: Head,
+        revision: Revision,
         purpose: DescribeFor,
         description: String,
         err: impl Display,
@@ -102,7 +104,7 @@ impl DescribePopup<'_> {
         DescribePopup {
             error: Some(format!("{err:#}")),
             ..Self::new(
-                head,
+                revision,
                 purpose,
                 description.split('\n').map(str::to_owned).collect(),
             )
@@ -176,11 +178,17 @@ impl Component for DescribePopup<'_> {
                 // The popup stays up until the operation has gone
                 // through, so that a refused description is not lost.
                 PopupEvent::Accept => {
-                    let head = self.head.clone();
+                    let revision = self.revision.clone();
                     let description = self.textarea.lines().join("\n");
                     let command = match self.purpose {
-                        DescribeFor::Describe => Command::Describe { head, description },
-                        DescribeFor::Commit => Command::Commit { head, description },
+                        DescribeFor::Describe => Command::Describe {
+                            revision,
+                            description,
+                        },
+                        DescribeFor::Commit => Command::Commit {
+                            revision,
+                            description,
+                        },
                     };
                     return Ok(ComponentInputResult::HandledAction(AppAction::Run(command)));
                 }

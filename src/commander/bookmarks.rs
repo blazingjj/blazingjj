@@ -20,8 +20,8 @@ use crate::commander::CommandError;
 use crate::commander::Commander;
 use crate::commander::ids::ChangeId;
 use crate::commander::ids::CommitId;
-use crate::commander::log::Head;
-use crate::commander::log::head_template;
+use crate::commander::log::Revision;
+use crate::commander::log::revision_template;
 use crate::commander::revset::Revset;
 
 /// A bookmark as [bookmark_template] describes it. The field names are the
@@ -53,7 +53,7 @@ impl Display for Bookmark {
 struct BookmarkRecord {
     #[serde(flatten)]
     bookmark: Bookmark,
-    head: Head,
+    revision: Revision,
 }
 
 /// The [Bookmark] fields, as the members of a JSON object without the
@@ -79,12 +79,13 @@ fn bookmark_only_template() -> String {
 ///
 /// A bookmark with more than one target is written the way jj lists it:
 /// a line naming the bookmark, which points at no change of its own and
-/// so holds no head, and one line per target under it.
+/// so holds no revision, and one line per target under it.
 fn bookmark_template() -> String {
-    let record =
-        |head: &str| format!(r#"'{{' ++ {BOOKMARK_FIELDS} ++ ',"head":' ++ {head} ++ '}}'"#);
-    let single = record(&head_template("self.normal_target()"));
-    let target = record(&head_template("target"));
+    let record = |revision: &str| {
+        format!(r#"'{{' ++ {BOOKMARK_FIELDS} ++ ',"revision":' ++ {revision} ++ '}}'"#)
+    };
+    let single = record(&revision_template("self.normal_target()"));
+    let target = record(&revision_template("target"));
 
     format!(
         r#"
@@ -117,7 +118,7 @@ pub enum BookmarkLine {
         text: String,
         bookmark: Bookmark,
         /// The change the bookmark points at
-        head: Head,
+        revision: Revision,
     },
 }
 
@@ -158,7 +159,7 @@ impl Commander {
                 Some(record) => BookmarkLine::Parsed {
                     text: line_colored.to_owned(),
                     bookmark: record.bookmark,
-                    head: record.head,
+                    revision: record.revision,
                 },
                 None => BookmarkLine::Unparsable(line_colored.to_owned()),
             })
@@ -301,15 +302,15 @@ mod tests {
     use crate::commander::tests::TestRepo;
 
     /// One line of [bookmark_template] output, describing the bookmark
-    /// `fields` names and the change [head] describes.
+    /// `fields` names and the change [revision] describes.
     fn bookmark_line(fields: &str) -> String {
         format!(
-            r#"{{{fields},"head":{{"change_id":"kkmpqwpv","commit_id":"c13337796487","divergent":false,"immutable":true,"local_bookmarks":["main"]}}}}"#
+            r#"{{{fields},"revision":{{"change_id":"kkmpqwpv","commit_id":"c13337796487","divergent":false,"immutable":true,"local_bookmarks":["main"]}}}}"#
         )
     }
 
-    fn head() -> Head {
-        Head {
+    fn revision() -> Revision {
+        Revision {
             change_id: ChangeId("kkmpqwpv".to_owned()),
             commit_id: CommitId("c13337796487".to_owned()),
             divergent: false,
@@ -372,18 +373,18 @@ mod tests {
             parse_bookmark(&bookmark_line(
                 r#""name":"main","remote":null,"present":true"#
             ))
-            .map(|record| record.head),
-            Some(head())
+            .map(|record| record.revision),
+            Some(revision())
         );
     }
 
     /// Which is what jj leaves behind for a bookmark without a single
-    /// target, in place of the head.
+    /// target, in place of the revision.
     #[test]
     fn parse_bookmark_rejects_a_record_holding_an_error() {
         assert!(
             parse_bookmark(
-                r#"{"name":"main","remote":null,"present":true,"head":<Error: No commit available>}"#
+                r#"{"name":"main","remote":null,"present":true,"revision":<Error: No commit available>}"#
             )
             .is_none()
         );
@@ -426,10 +427,10 @@ mod tests {
 
         assert_eq!(
             bookmarks.first().and_then(|line| match line {
-                BookmarkLine::Parsed { head, .. } => Some(head.clone()),
+                BookmarkLine::Parsed { revision, .. } => Some(revision.clone()),
                 BookmarkLine::Unparsable(_) => None,
             }),
-            Some(test_repo.commander.get_current_head()?)
+            Some(test_repo.commander.get_current_revision()?)
         );
 
         Ok(())
@@ -480,9 +481,9 @@ mod tests {
 
         // near <- far, with the working copy on top of both.
         commander.create_bookmark("far")?;
-        commander.run_new(&commander.get_current_head()?.commit_id)?;
+        commander.run_new(&commander.get_current_revision()?.commit_id)?;
         commander.create_bookmark("near")?;
-        commander.run_new(&commander.get_current_head()?.commit_id)?;
+        commander.run_new(&commander.get_current_revision()?.commit_id)?;
 
         assert_eq!(listed_names(&test_repo)?, ["near", "far"]);
 
@@ -497,7 +498,7 @@ mod tests {
         let commander = &test_repo.commander;
 
         commander.create_bookmark("behind")?;
-        let behind = commander.get_current_head()?.commit_id;
+        let behind = commander.get_current_revision()?.commit_id;
         commander.jj(["new", "root()"]).run_void()?;
         commander.create_bookmark("aside")?;
         commander.run_new(&behind)?;
@@ -522,7 +523,7 @@ mod tests {
         commander.jj(["new", "root()"]).run_void()?;
         commander.create_bookmark("both")?;
         commander.create_bookmark("here")?;
-        commander.run_new(&commander.get_current_head()?.commit_id)?;
+        commander.run_new(&commander.get_current_revision()?.commit_id)?;
 
         let names = listed_names(&test_repo)?;
 
@@ -541,11 +542,11 @@ mod tests {
         let commander = &test_repo.commander;
 
         commander.create_bookmark("elsewhere")?;
-        commander.run_new(&commander.get_current_head()?.commit_id)?;
+        commander.run_new(&commander.get_current_revision()?.commit_id)?;
         commander.create_bookmark("here")?;
         commander.create_bookmark("also-here")?;
 
-        let on = commander.get_current_head()?.commit_id;
+        let on = commander.get_current_revision()?.commit_id;
         let names: Vec<String> = commander
             .get_local_bookmarks(&Revset::from(&on))?
             .into_iter()
@@ -568,7 +569,7 @@ mod tests {
         let change = |message: &str| -> Result<CommitId> {
             commander.jj(["new", "root()", "-m", message]).run_void()?;
 
-            Ok(commander.get_current_head()?.commit_id)
+            Ok(commander.get_current_revision()?.commit_id)
         };
         let base = change("base")?;
         let one = change("one")?;
@@ -617,7 +618,7 @@ mod tests {
     fn get_bookmarks_list_offers_a_conflicted_bookmark() -> Result<()> {
         let test_repo = conflicted_bookmark()?;
         let commander = &test_repo.commander;
-        let on = commander.get_current_head()?.commit_id;
+        let on = commander.get_current_revision()?.commit_id;
 
         let names: Vec<String> = commander
             .get_bookmarks_list(false, &on)?
@@ -643,9 +644,9 @@ mod tests {
         let targets: Vec<CommitId> = listed
             .iter()
             .filter_map(|line| match line {
-                BookmarkLine::Parsed { bookmark, head, .. } if bookmark.remote.is_none() => {
-                    Some(head.commit_id.clone())
-                }
+                BookmarkLine::Parsed {
+                    bookmark, revision, ..
+                } if bookmark.remote.is_none() => Some(revision.commit_id.clone()),
                 _ => None,
             })
             .collect();
@@ -673,8 +674,8 @@ mod tests {
             .get_bookmarks(false)?
             .into_iter()
             .filter(|line| match line {
-                BookmarkLine::Parsed { text, head, .. } => {
-                    !text.contains(&head.commit_id.as_str()[..8])
+                BookmarkLine::Parsed { text, revision, .. } => {
+                    !text.contains(&revision.commit_id.as_str()[..8])
                 }
                 BookmarkLine::Unparsable(_) => false,
             })
@@ -691,9 +692,9 @@ mod tests {
         let commander = &test_repo.commander;
 
         commander.create_bookmark("behind")?;
-        commander.run_new(&commander.get_current_head()?.commit_id)?;
+        commander.run_new(&commander.get_current_revision()?.commit_id)?;
         commander.create_bookmark("on")?;
-        let on = commander.get_current_head()?.commit_id;
+        let on = commander.get_current_revision()?.commit_id;
 
         assert_eq!(commander.get_nearest_bookmark(&on)?, Some("on".to_owned()));
 
@@ -709,12 +710,12 @@ mod tests {
         let commander = &test_repo.commander;
 
         commander.create_bookmark("far")?;
-        commander.run_new(&commander.get_current_head()?.commit_id)?;
+        commander.run_new(&commander.get_current_revision()?.commit_id)?;
         commander.create_bookmark("near")?;
-        commander.run_new(&commander.get_current_head()?.commit_id)?;
+        commander.run_new(&commander.get_current_revision()?.commit_id)?;
 
         assert_eq!(
-            commander.get_nearest_bookmark(&commander.get_current_head()?.commit_id)?,
+            commander.get_nearest_bookmark(&commander.get_current_revision()?.commit_id)?,
             Some("near".to_owned())
         );
 
@@ -731,7 +732,7 @@ mod tests {
         commander.jj(["new", "root()"]).run_void()?;
 
         assert_eq!(
-            commander.get_nearest_bookmark(&commander.get_current_head()?.commit_id)?,
+            commander.get_nearest_bookmark(&commander.get_current_revision()?.commit_id)?,
             None
         );
 

@@ -299,7 +299,7 @@ mod tests {
     use super::*;
     use crate::commander::ids::ChangeId;
     use crate::commander::ids::CommitId;
-    use crate::commander::log::Head;
+    use crate::commander::log::Revision;
     use crate::env::DiffFormat;
     use crate::ui::panel::OutputKey;
 
@@ -316,7 +316,7 @@ mod tests {
 
     /// A distinct slot per index, so a test can fill every slot.
     fn slot(index: usize) -> TaskSlot {
-        let head = Head {
+        let revision = Revision {
             change_id: ChangeId(format!("change{index}")),
             commit_id: CommitId(format!("commit{index}")),
             divergent: false,
@@ -325,7 +325,7 @@ mod tests {
         };
         TaskSlot::CommitShow(
             TabId::Log,
-            OutputRequest::new(CommitShowKey::new(head, DiffFormat::Git), 0),
+            OutputRequest::new(CommitShowKey::new(revision, DiffFormat::Git), 0),
         )
     }
 

@@ -382,39 +382,39 @@ mod tests {
 
     use super::*;
     use crate::commander::ids::ChangeId;
-    use crate::commander::log::Head;
+    use crate::commander::log::Revision;
     use crate::commander::tests::TestRepo;
 
     #[test]
     fn run_new() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let head = test_repo.commander.get_current_head()?;
-        test_repo.commander.run_new(&head.commit_id)?;
-        assert_ne!(head, test_repo.commander.get_current_head()?);
+        let revision = test_repo.commander.get_current_revision()?;
+        test_repo.commander.run_new(&revision.commit_id)?;
+        assert_ne!(revision, test_repo.commander.get_current_revision()?);
 
         Ok(())
     }
 
     /// A repo holding a described `base` with a described `child` on top,
     /// so that neither is abandoned for being empty when we move away.
-    fn chain_of_two(test_repo: &TestRepo) -> Result<(Head, Head)> {
+    fn chain_of_two(test_repo: &TestRepo) -> Result<(Revision, Revision)> {
         let commander = &test_repo.commander;
 
-        let base = commander.get_current_head()?;
+        let base = commander.get_current_revision()?;
         commander.run_describe(&base.commit_id, "base")?;
         commander.run_new(&base.commit_id)?;
-        let child = commander.get_current_head()?;
+        let child = commander.get_current_revision()?;
         commander.run_describe(&child.commit_id, "child")?;
 
         Ok((base, child))
     }
 
-    fn parent_change_id(test_repo: &TestRepo, head: &Head) -> Result<ChangeId> {
-        let head = test_repo.commander.get_head_latest(head)?;
+    fn parent_change_id(test_repo: &TestRepo, revision: &Revision) -> Result<ChangeId> {
+        let revision = test_repo.commander.get_revision_latest(revision)?;
         Ok(test_repo
             .commander
-            .get_commit_parent(&head.commit_id)?
+            .get_commit_parent(&revision.commit_id)?
             .change_id)
     }
 
@@ -427,7 +427,7 @@ mod tests {
             .commander
             .run_new_with_insert(&base.commit_id, NewInsertMode::After)?;
 
-        let inserted = test_repo.commander.get_current_head()?;
+        let inserted = test_repo.commander.get_current_revision()?;
         assert_eq!(parent_change_id(&test_repo, &inserted)?, base.change_id);
         assert_eq!(parent_change_id(&test_repo, &child)?, inserted.change_id);
 
@@ -443,7 +443,7 @@ mod tests {
             .commander
             .run_new_with_insert(&child.commit_id, NewInsertMode::Before)?;
 
-        let inserted = test_repo.commander.get_current_head()?;
+        let inserted = test_repo.commander.get_current_revision()?;
         assert_eq!(parent_change_id(&test_repo, &inserted)?, base.change_id);
         assert_eq!(parent_change_id(&test_repo, &child)?, inserted.change_id);
 
@@ -457,7 +457,7 @@ mod tests {
 
         test_repo.commander.run_new(&base.commit_id)?;
 
-        let sibling = test_repo.commander.get_current_head()?;
+        let sibling = test_repo.commander.get_current_revision()?;
         assert_eq!(parent_change_id(&test_repo, &sibling)?, base.change_id);
         assert_eq!(parent_change_id(&test_repo, &child)?, base.change_id);
 
@@ -468,11 +468,11 @@ mod tests {
     fn run_edit() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let head = test_repo.commander.get_current_head()?;
-        test_repo.commander.run_new(&head.commit_id)?;
-        assert_ne!(head, test_repo.commander.get_current_head()?);
-        test_repo.commander.run_edit(&head.commit_id, false)?;
-        assert_eq!(head, test_repo.commander.get_current_head()?);
+        let revision = test_repo.commander.get_current_revision()?;
+        test_repo.commander.run_new(&revision.commit_id)?;
+        assert_ne!(revision, test_repo.commander.get_current_revision()?);
+        test_repo.commander.run_edit(&revision.commit_id, false)?;
+        assert_eq!(revision, test_repo.commander.get_current_revision()?);
 
         Ok(())
     }
@@ -481,9 +481,9 @@ mod tests {
     fn run_abandon() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let head = test_repo.commander.get_current_head()?;
-        test_repo.commander.run_abandon(&head.commit_id)?;
-        assert_ne!(head, test_repo.commander.get_current_head()?);
+        let revision = test_repo.commander.get_current_revision()?;
+        test_repo.commander.run_abandon(&revision.commit_id)?;
+        assert_ne!(revision, test_repo.commander.get_current_revision()?);
 
         Ok(())
     }
@@ -492,11 +492,16 @@ mod tests {
     fn run_describe() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let head = test_repo.commander.get_current_head()?;
-        test_repo.commander.run_describe(&head.commit_id, "AAA")?;
+        let revision = test_repo.commander.get_current_revision()?;
+        test_repo
+            .commander
+            .run_describe(&revision.commit_id, "AAA")?;
 
-        let head = test_repo.commander.get_current_head()?.commit_id;
-        assert_eq!(test_repo.commander.get_commit_description(&head)?, "AAA");
+        let revision = test_repo.commander.get_current_revision()?.commit_id;
+        assert_eq!(
+            test_repo.commander.get_commit_description(&revision)?,
+            "AAA"
+        );
 
         Ok(())
     }
@@ -506,11 +511,16 @@ mod tests {
         let test_repo = TestRepo::new()?;
 
         // A message starting with a dash must not be mistaken for a flag.
-        let head = test_repo.commander.get_current_head()?;
-        test_repo.commander.run_describe(&head.commit_id, "-AAA")?;
+        let revision = test_repo.commander.get_current_revision()?;
+        test_repo
+            .commander
+            .run_describe(&revision.commit_id, "-AAA")?;
 
-        let head = test_repo.commander.get_current_head()?.commit_id;
-        assert_eq!(test_repo.commander.get_commit_description(&head)?, "-AAA");
+        let revision = test_repo.commander.get_current_revision()?.commit_id;
+        assert_eq!(
+            test_repo.commander.get_commit_description(&revision)?,
+            "-AAA"
+        );
 
         Ok(())
     }
@@ -521,10 +531,10 @@ mod tests {
         let repo = &test_repo.commander;
 
         for message in ["AAA\n\nbody", "-AAA", ""] {
-            let before = repo.get_current_head()?;
+            let before = repo.get_current_revision()?;
             repo.run_commit(message)?;
 
-            let after = repo.get_current_head()?;
+            let after = repo.get_current_revision()?;
             assert_ne!(after.change_id, before.change_id);
             assert_eq!(repo.get_commit_description(&after.commit_id)?, "");
 
@@ -541,17 +551,17 @@ mod tests {
         let test_repo = TestRepo::new()?;
         let repo = &test_repo.commander;
 
-        let root = repo.get_current_head()?;
+        let root = repo.get_current_revision()?;
         repo.run_new(&root.commit_id)?;
-        let first = repo.get_current_head()?;
+        let first = repo.get_current_revision()?;
         repo.run_new(&first.commit_id)?;
-        let second = repo.get_current_head()?;
+        let second = repo.get_current_revision()?;
 
         let both = Revset::union([&first.commit_id, &second.commit_id]).expect("two changes");
         repo.run_parallelize(both)?;
 
         // Both changes now stand on what the first one stood on.
-        let second = repo.get_current_head()?;
+        let second = repo.get_current_revision()?;
         assert_eq!(
             repo.get_commit_parent(&second.commit_id)?.change_id,
             root.change_id
@@ -559,7 +569,7 @@ mod tests {
         assert!(
             repo.get_commit_children(&root.commit_id)?
                 .iter()
-                .any(|child| child.head.change_id == first.change_id)
+                .any(|child| child.revision.change_id == first.change_id)
         );
 
         Ok(())
@@ -571,11 +581,11 @@ mod tests {
         let repo = &test_repo.commander;
 
         fs::write(test_repo.directory.path().join("README"), b"AAA")?;
-        let source = repo.get_current_head()?;
+        let source = repo.get_current_revision()?;
         repo.run_new(&source.commit_id)?;
-        let destination = repo.get_current_head()?;
+        let destination = repo.get_current_revision()?;
         repo.run_describe(&destination.commit_id, "destination")?;
-        let destination = repo.get_current_head()?;
+        let destination = repo.get_current_revision()?;
 
         repo.run_squash(
             Some(Revset::from(&source.commit_id)),
@@ -586,7 +596,7 @@ mod tests {
         // The named source is emptied out rather than the working copy
         // the flag is left out for, and the destination keeps the
         // message it had.
-        let destination = repo.get_current_head()?;
+        let destination = repo.get_current_revision()?;
         assert_eq!(
             repo.get_commit_description(&destination.commit_id)?,
             "destination"
@@ -620,10 +630,10 @@ mod tests {
         let test_repo = TestRepo::new()?;
 
         // Create new change, since by default `jj bookmark create` uses current change
-        let old_head = test_repo.commander.get_current_head()?;
-        test_repo.commander.run_new(&old_head.commit_id)?;
-        let new_head = test_repo.commander.get_current_head()?;
-        assert_ne!(old_head, new_head);
+        let old_revision = test_repo.commander.get_current_revision()?;
+        test_repo.commander.run_new(&old_revision.commit_id)?;
+        let new_revision = test_repo.commander.get_current_revision()?;
+        assert_ne!(old_revision, new_revision);
 
         let bookmark = test_repo.commander.create_bookmark("test")?;
 
@@ -641,11 +651,11 @@ mod tests {
             ])
             .run()?;
 
-        assert_eq!(new_head.commit_id.to_string(), log);
+        assert_eq!(new_revision.commit_id.to_string(), log);
 
         test_repo
             .commander
-            .set_bookmark_commit(&bookmark.name, &old_head.commit_id)?;
+            .set_bookmark_commit(&bookmark.name, &old_revision.commit_id)?;
 
         let log = test_repo
             .commander
@@ -661,7 +671,7 @@ mod tests {
             ])
             .run()?;
 
-        assert_eq!(old_head.commit_id.to_string(), log);
+        assert_eq!(old_revision.commit_id.to_string(), log);
 
         Ok(())
     }
@@ -670,10 +680,10 @@ mod tests {
     fn set_bookmark_commit_creates_a_bookmark_that_is_not_there_yet() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let head = test_repo.commander.get_current_head()?;
+        let revision = test_repo.commander.get_current_revision()?;
         test_repo
             .commander
-            .set_bookmark_commit("test", &head.commit_id)?;
+            .set_bookmark_commit("test", &revision.commit_id)?;
 
         let log = test_repo
             .commander
@@ -689,7 +699,7 @@ mod tests {
             ])
             .run()?;
 
-        assert_eq!(head.commit_id.to_string(), log);
+        assert_eq!(revision.commit_id.to_string(), log);
 
         Ok(())
     }

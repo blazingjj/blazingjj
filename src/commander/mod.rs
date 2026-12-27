@@ -681,7 +681,7 @@ pub mod tests {
         /// The bookmarks as the set-bookmark dialog would list them for
         /// the change the working copy is on.
         pub fn bookmarks(&self) -> Result<Vec<Bookmark>> {
-            let on = self.commander.get_current_head()?.commit_id;
+            let on = self.commander.get_current_revision()?.commit_id;
 
             Ok(self.commander.get_bookmarks_list(false, &on)?)
         }
@@ -732,7 +732,7 @@ pub mod tests {
         // A read that fails on it says so, wherever it is made from, and
         // a failure of any other kind is not taken for it.
         let stale = workspace
-            .get_current_head()
+            .get_current_revision()
             .expect_err("jj will not read a stale workspace");
         assert!(is_stale_working_copy(&stale), "{stale:#}");
         let refused = repo

@@ -10,6 +10,7 @@ mod sections;
 
 pub use commit_show::CommitShowKey;
 pub use commit_show::CommitShowPanel;
+pub use commit_show::RevisionIdentity;
 pub use details_panel::DetailsPanel;
 pub use details_panel::LargeStringContent;
 pub use details_panel::TextContent;

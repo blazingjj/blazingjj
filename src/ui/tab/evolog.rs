@@ -17,7 +17,7 @@ use crate::background_tasks::BackgroundTasks;
 use crate::background_tasks::TaskResult;
 use crate::background_tasks::TaskSlot;
 use crate::commander::log::EVOLOG_LINES_PER_ITEM;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::new_commander;
 use crate::event::Mouse;
 use crate::keybinds::Binding;
@@ -42,10 +42,10 @@ use crate::ui::utils::PaneDivider;
 pub struct EvologTab<'a> {
     /// The change the evolog is read for, as opposed to the version of it
     /// the panels are on
-    change: Head,
+    change: Revision,
 
     /// The versions of the change, newest first
-    entry_panel: LogPanel<'a, Head>,
+    entry_panel: LogPanel<'a, Revision>,
 
     /// The panel showing what the selected version changed
     patch_panel: EvologShowPanel,
@@ -58,13 +58,13 @@ pub struct EvologTab<'a> {
 }
 
 impl<'a> EvologTab<'a> {
-    /// A stale tab for `current_head`, holding no entries yet.
+    /// A stale tab for `current_revision`, holding no entries yet.
     #[instrument(level = "info", name = "Initializing evolog tab", parent = None, skip(background_tasks))]
-    pub fn new(current_head: &Head, background_tasks: BackgroundTasks) -> Self {
+    pub fn new(current_revision: &Revision, background_tasks: BackgroundTasks) -> Self {
         Self {
-            change: current_head.clone(),
+            change: current_revision.clone(),
 
-            entry_panel: LogPanel::new(current_head.clone(), EVOLOG_LINES_PER_ITEM),
+            entry_panel: LogPanel::new(current_revision.clone(), EVOLOG_LINES_PER_ITEM),
             patch_panel: EvologShowPanel::new(TabId::Evolog, background_tasks),
 
             pane_divider: PaneDivider::default(),
@@ -75,10 +75,10 @@ impl<'a> EvologTab<'a> {
         }
     }
 
-    /// Show the evolog of `head`, read the next time the tab is shown.
-    pub fn set_head(&mut self, head: &Head) {
-        self.change = head.clone();
-        self.entry_panel.set_selected(head.clone());
+    /// Show the evolog of `revision`, read the next time the tab is shown.
+    pub fn set_revision(&mut self, revision: &Revision) {
+        self.change = revision.clone();
+        self.entry_panel.set_selected(revision.clone());
         self.stale = true;
     }
 
@@ -158,7 +158,7 @@ impl Tab for EvologTab<'_> {
         let mut commander = new_commander();
         commander.ignore_working_copy();
 
-        self.change = commander.get_head_latest(&self.change)?;
+        self.change = commander.get_revision_latest(&self.change)?;
         self.refresh_evolog();
         self.stale = false;
 
@@ -193,7 +193,7 @@ impl Tab for EvologTab<'_> {
     }
 
     fn focus_current(&mut self) -> Result<()> {
-        self.set_head(&new_commander().get_current_head()?);
+        self.set_revision(&new_commander().get_current_revision()?);
         Ok(())
     }
 

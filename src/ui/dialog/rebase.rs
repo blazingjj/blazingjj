@@ -42,7 +42,7 @@ use crate::app::command::ActsOn;
 use crate::app::command::Command;
 use crate::commander::jj::RebaseSource;
 use crate::commander::jj::RebaseTarget;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::commander::revset::Revset;
 use crate::keybinds::PopupEvent;
 use crate::keybinds::PopupKeybinds;
@@ -64,14 +64,14 @@ pub enum RebaseSources {
     /// so that how many there are is carried alongside it.
     Marked { changes: Revset, count: usize },
     /// The change the working copy is on.
-    WorkingCopy(Head),
+    WorkingCopy(Revision),
 }
 
 impl RebaseSources {
     fn acts_on(&self) -> ActsOn {
         match self {
             Self::Marked { changes, .. } => ActsOn::marked(changes.clone()),
-            Self::WorkingCopy(head) => ActsOn::change(&head.commit_id),
+            Self::WorkingCopy(revision) => ActsOn::change(&revision.commit_id),
         }
     }
 
@@ -79,9 +79,9 @@ impl RebaseSources {
         match self {
             Self::Marked { count: 1, .. } => "Source: 1 marked change".to_owned(),
             Self::Marked { count, .. } => format!("Source: {count} marked changes"),
-            Self::WorkingCopy(head) => {
-                let change_id: String = head.change_id.as_str().chars().take(8).collect();
-                let commit_id: String = head.commit_id.as_str().chars().take(8).collect();
+            Self::WorkingCopy(revision) => {
+                let change_id: String = revision.change_id.as_str().chars().take(8).collect();
+                let commit_id: String = revision.commit_id.as_str().chars().take(8).collect();
                 format!("Source: @ {change_id} {commit_id}")
             }
         }
@@ -94,14 +94,14 @@ pub struct RebasePopup {
     popup_keybinds: PopupKeybinds,
 
     pub source_revs: RebaseSources,
-    pub target_rev: Head,
+    pub target_rev: Revision,
 
     pub source_mode: CutOption,
     pub target_mode: PasteOption,
 }
 
 impl RebasePopup {
-    pub fn new(source_revs: RebaseSources, target_rev: Head) -> Self {
+    pub fn new(source_revs: RebaseSources, target_rev: Revision) -> Self {
         Self {
             keybinds: Keybinds::new(),
             popup_keybinds: PopupKeybinds::dialog(),

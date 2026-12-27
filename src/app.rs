@@ -299,14 +299,14 @@ impl<'a> App<'a> {
         let running = Arc::from(AtomicBool::new(true));
         let event_source = EventSource::new(running.clone());
         let background_tasks = BackgroundTasks::new(event_source.clone_event_sender());
-        let current_head = new_commander().get_current_head()?;
+        let current_revision = new_commander().get_current_revision()?;
 
         Ok(App {
             current_tab: TabId::Log,
-            log: LogTab::new(background_tasks.clone(), current_head.clone()),
-            files: FilesTab::new(&current_head, background_tasks.clone()),
+            log: LogTab::new(background_tasks.clone(), current_revision.clone()),
+            files: FilesTab::new(&current_revision, background_tasks.clone()),
             bookmarks: BookmarksTab::new(background_tasks.clone()),
-            evolog: EvologTab::new(&current_head, background_tasks.clone()),
+            evolog: EvologTab::new(&current_revision, background_tasks.clone()),
             op_log: OpLogTab::new(background_tasks.clone()),
             settings: SettingsTab::new(),
             keybindings: KeybindingsTab::new(),
@@ -588,20 +588,20 @@ impl<'a> App<'a> {
     /// it sends a AppAction which the App handles.
     pub fn handle_action(&mut self, app_action: AppAction) -> Result<()> {
         match app_action {
-            AppAction::ViewFiles(head) => {
+            AppAction::ViewFiles(revision) => {
                 self.set_tab(TabId::Files);
-                self.files.set_head(&head);
+                self.files.set_revision(&revision);
             }
             AppAction::ViewVersionFiles(version) => {
                 self.set_tab(TabId::Files);
                 self.files.set_version(&version);
             }
-            AppAction::ViewEvolog(head) => {
+            AppAction::ViewEvolog(revision) => {
                 self.set_tab(TabId::Evolog);
-                self.evolog.set_head(&head);
+                self.evolog.set_revision(&revision);
             }
-            AppAction::ViewLog(head) => {
-                self.log.set_head(head);
+            AppAction::ViewLog(revision) => {
+                self.log.set_revision(revision);
                 self.set_tab(TabId::Log);
             }
             AppAction::ViewWorkingCopy => {
@@ -614,9 +614,9 @@ impl<'a> App<'a> {
                 self.set_tab(TabId::Bookmarks);
                 self.bookmarks.select_bookmark(&name);
             }
-            AppAction::ChangeHead(head) => {
-                self.files.set_head(&head);
-                self.evolog.set_head(&head);
+            AppAction::ChangeRevision(revision) => {
+                self.files.set_revision(&revision);
+                self.evolog.set_revision(&revision);
             }
             AppAction::SetPopup(popup) => {
                 self.popup = Some(popup);

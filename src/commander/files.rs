@@ -13,7 +13,7 @@ use crate::commander::CommandError;
 use crate::commander::Commander;
 use crate::commander::JjCommand;
 use crate::commander::ids::CommitId;
-use crate::commander::log::Head;
+use crate::commander::log::Revision;
 use crate::env::DiffFormat;
 use crate::theme::Role;
 
@@ -133,7 +133,7 @@ impl Commander {
     /// Leaves the working copy alone.
     /// Maps to `jj log -r <revision> --ignore-working-copy` with [FILES_TEMPLATE]
     #[instrument(level = "trace", skip(self))]
-    pub fn get_files(&self, head: &Head) -> Result<Vec<File>, CommandError> {
+    pub fn get_files(&self, revision: &Revision) -> Result<Vec<File>, CommandError> {
         Ok(self
             .jj([
                 "log",
@@ -141,7 +141,7 @@ impl Commander {
                 "-T",
                 FILES_TEMPLATE,
                 "-r",
-                head.commit_id.as_str(),
+                revision.commit_id.as_str(),
             ])
             .ignore_working_copy()
             .run()?
@@ -180,7 +180,7 @@ impl Commander {
     #[instrument(level = "trace", skip(self))]
     pub fn build_file_diff(
         &self,
-        head: &Head,
+        revision: &Revision,
         current_file: &File,
         diff_format: &DiffFormat,
         ignore_working_copy: bool,
@@ -188,7 +188,7 @@ impl Commander {
         let path = current_file.path.as_deref()?;
 
         let fileset = Self::get_file_revset(path);
-        let args = vec!["diff", "-r", head.commit_id.as_str(), &fileset];
+        let args = vec!["diff", "-r", revision.commit_id.as_str(), &fileset];
 
         let mut command = self.jj_diff(args, diff_format).color();
         if ignore_working_copy {
@@ -242,13 +242,13 @@ mod tests {
     /// Run the diff of a file to completion, the way a task does
     fn run_file_diff(
         commander: &Commander,
-        head: &Head,
+        revision: &Revision,
         current_file: &File,
         diff_format: &DiffFormat,
         ignore_working_copy: bool,
     ) -> Result<Option<String>, CommandError> {
         commander
-            .build_file_diff(head, current_file, diff_format, ignore_working_copy)
+            .build_file_diff(revision, current_file, diff_format, ignore_working_copy)
             .map(|command| command.run_cancellable(&CancelToken::new()))
             .transpose()
     }
@@ -325,8 +325,8 @@ mod tests {
 
         // Initial state
         {
-            let head = test_repo.commander.get_current_head()?;
-            let files = test_repo.commander.get_files(&head)?;
+            let revision = test_repo.commander.get_current_revision()?;
+            let files = test_repo.commander.get_files(&revision)?;
             assert_eq!(files, vec![]);
         }
 
@@ -334,8 +334,8 @@ mod tests {
         {
             fs::write(&file_path, b"AAA")?;
 
-            let head = test_repo.commander.get_current_head()?;
-            let files = test_repo.commander.get_files(&head)?;
+            let revision = test_repo.commander.get_current_revision()?;
+            let files = test_repo.commander.get_files(&revision)?;
             assert_eq!(
                 files,
                 vec![File {
@@ -353,8 +353,8 @@ mod tests {
         {
             fs::write(&file_path, b"BBB")?;
 
-            let head = test_repo.commander.get_current_head()?;
-            let files = test_repo.commander.get_files(&head)?;
+            let revision = test_repo.commander.get_current_revision()?;
+            let files = test_repo.commander.get_files(&revision)?;
             assert_eq!(
                 files,
                 vec![File {
@@ -377,8 +377,8 @@ mod tests {
             // jj renders paths for display, so the separator is the platform's.
             let renamed = Path::new("dir").join("README2").display().to_string();
 
-            let head = test_repo.commander.get_current_head()?;
-            let files = test_repo.commander.get_files(&head)?;
+            let revision = test_repo.commander.get_current_revision()?;
+            let files = test_repo.commander.get_files(&revision)?;
             assert_eq!(
                 files,
                 vec![File {
@@ -393,8 +393,8 @@ mod tests {
         {
             fs::remove_dir_all(&directory)?;
 
-            let head = test_repo.commander.get_current_head()?;
-            let files = test_repo.commander.get_files(&head)?;
+            let revision = test_repo.commander.get_current_revision()?;
+            let files = test_repo.commander.get_files(&revision)?;
             assert_eq!(
                 files,
                 vec![File {
@@ -423,17 +423,17 @@ mod tests {
                 line: "A README".to_string(),
             };
 
-            let head = test_repo.commander.get_current_head()?;
+            let revision = test_repo.commander.get_current_revision()?;
             assert_debug_snapshot!(run_file_diff(
                 &test_repo.commander,
-                &head,
+                &revision,
                 &file,
                 &DiffFormat::ColorWords,
                 false
             )?);
             assert_debug_snapshot!(run_file_diff(
                 &test_repo.commander,
-                &head,
+                &revision,
                 &file,
                 &DiffFormat::Git,
                 false
@@ -452,17 +452,17 @@ mod tests {
                 line: "M README".to_string(),
             };
 
-            let head = test_repo.commander.get_current_head()?;
+            let revision = test_repo.commander.get_current_revision()?;
             assert_debug_snapshot!(run_file_diff(
                 &test_repo.commander,
-                &head,
+                &revision,
                 &file,
                 &DiffFormat::ColorWords,
                 true
             )?);
             assert_debug_snapshot!(run_file_diff(
                 &test_repo.commander,
-                &head,
+                &revision,
                 &file,
                 &DiffFormat::Git,
                 true
@@ -486,17 +486,17 @@ mod tests {
                 line: "R {README => README2}".to_string(),
             };
 
-            let head = test_repo.commander.get_current_head()?;
+            let revision = test_repo.commander.get_current_revision()?;
             assert_debug_snapshot!(run_file_diff(
                 &test_repo.commander,
-                &head,
+                &revision,
                 &file,
                 &DiffFormat::ColorWords,
                 true
             )?);
             assert_debug_snapshot!(run_file_diff(
                 &test_repo.commander,
-                &head,
+                &revision,
                 &file,
                 &DiffFormat::Git,
                 true
@@ -515,17 +515,17 @@ mod tests {
                 line: "D README2".to_string(),
             };
 
-            let head = test_repo.commander.get_current_head()?;
+            let revision = test_repo.commander.get_current_revision()?;
             assert_debug_snapshot!(run_file_diff(
                 &test_repo.commander,
-                &head,
+                &revision,
                 &file,
                 &DiffFormat::ColorWords,
                 true
             )?);
             assert_debug_snapshot!(run_file_diff(
                 &test_repo.commander,
-                &head,
+                &revision,
                 &file,
                 &DiffFormat::Git,
                 true
@@ -546,10 +546,10 @@ mod tests {
             line: "A README".to_string(),
         };
 
-        let head = test_repo.commander.get_current_head()?;
+        let revision = test_repo.commander.get_current_revision()?;
         let output = run_file_diff(
             &test_repo.commander,
-            &head,
+            &revision,
             &file,
             &DiffFormat::Pager(pager(r#"["sed", "s/^/rendered: /"]"#)),
             false,
@@ -597,18 +597,18 @@ mod tests {
     }
 
     /// The two changes that conflict with each other, as siblings.
-    fn create_conflicting_changes(test_repo: &TestRepo) -> Result<(Head, Head)> {
-        let root = test_repo.commander.get_current_head()?;
+    fn create_conflicting_changes(test_repo: &TestRepo) -> Result<(Revision, Revision)> {
+        let root = test_repo.commander.get_current_revision()?;
 
         test_repo.commander.run_new(&root.commit_id)?;
-        let head1 = test_repo.commander.get_current_head()?;
+        let revision1 = test_repo.commander.get_current_revision()?;
         write_conflicting_files(test_repo, b"AAA")?;
 
         test_repo.commander.run_new(&root.commit_id)?;
-        let head2 = test_repo.commander.get_current_head()?;
+        let revision2 = test_repo.commander.get_current_revision()?;
         write_conflicting_files(test_repo, b"BBB")?;
 
-        Ok((head1, head2))
+        Ok((revision1, revision2))
     }
 
     fn conflicted_paths(conflicts: &[Conflict]) -> Vec<&str> {
@@ -622,22 +622,22 @@ mod tests {
     fn get_conflicts() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let (head1, head2) = create_conflicting_changes(&test_repo)?;
+        let (revision1, revision2) = create_conflicting_changes(&test_repo)?;
 
         test_repo
             .commander
             .jj([
                 "rebase",
                 "-s",
-                head2.change_id.as_str(),
+                revision2.change_id.as_str(),
                 "-d",
-                head1.change_id.as_str(),
+                revision1.change_id.as_str(),
             ])
             .run_void()?;
 
-        let head = test_repo.commander.get_current_head()?;
+        let revision = test_repo.commander.get_current_revision()?;
 
-        let conflicts = test_repo.commander.get_conflicts(&head.commit_id)?;
+        let conflicts = test_repo.commander.get_conflicts(&revision.commit_id)?;
 
         assert_eq!(
             conflicted_paths(&conflicts),
@@ -654,19 +654,19 @@ mod tests {
     fn get_conflicts_of_a_merge() -> Result<()> {
         let test_repo = TestRepo::new()?;
 
-        let (head1, head2) = create_conflicting_changes(&test_repo)?;
+        let (revision1, revision2) = create_conflicting_changes(&test_repo)?;
 
         // By change ID, as writing the files moved both changes on from the
         // commits they were looked up as.
-        let parents = Revset::union([&head1.change_id, &head2.change_id])
+        let parents = Revset::union([&revision1.change_id, &revision2.change_id])
             .expect("two change IDs are not an empty union");
         test_repo.commander.run_new(parents)?;
 
-        let head = test_repo.commander.get_current_head()?;
+        let revision = test_repo.commander.get_current_revision()?;
 
-        assert_eq!(test_repo.commander.get_files(&head)?, vec![]);
+        assert_eq!(test_repo.commander.get_files(&revision)?, vec![]);
 
-        let conflicts = test_repo.commander.get_conflicts(&head.commit_id)?;
+        let conflicts = test_repo.commander.get_conflicts(&revision.commit_id)?;
 
         assert_eq!(
             conflicted_paths(&conflicts),
